@@ -24,6 +24,9 @@ const char *robotWifiSsid();          // "<name>-log"
 RobotGui robotGui();                  // which RemoteXY GUI array
 float robotMotorScale();              // ESC scale around neutral (1.0 = Sonic's ESC)
 bool robotIdentityStored();           // false = default "Robot-xxxx"
+// Only this robot may use speed learning + turn-around (2026-11-29: Shadow takes the
+// risks, Sonic drives the proven way). Others: learning OFF, turn-around refused.
+bool robotExperimental();
 bool robotSetIdentity(const char *key);   // saves to flash; takes effect after restart
 void robotListProfiles(Print &out);
 

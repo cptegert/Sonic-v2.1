@@ -8,13 +8,14 @@ struct RobotProfile {
   const char *bleName;    // Bluetooth name in the RemoteXY app
   RobotGui gui;           // RemoteXY GUI array
   float motorScale;       // ESC scale around neutral, 1.0 = Sonic's ESC
+  bool experimental;      // may use speed learning + turn-around (robotExperimental)
 };
 
 // One line per robot. Keep in sync with tools/robots.json (key, name, ssid).
 static const RobotProfile PROFILES[] = {
-  {"sonic",    "Sonic-X",  "Sonic-X",                GUI_SONIC,  1.0f},
-  {"shadow",   "Shadow",   "Shadow_v2_Bluetooth_v4", GUI_SHADOW, 1.0f},
-  {"knuckles", "Knuckles", "Knuckles",               GUI_SONIC,  1.0f},
+  {"sonic",    "Sonic-X",  "Sonic-X",                GUI_SONIC,  1.0f, false},
+  {"shadow",   "Shadow",   "Shadow_v2_Bluetooth_v4", GUI_SHADOW, 1.0f, true},
+  {"knuckles", "Knuckles", "Knuckles",               GUI_SONIC,  1.0f, false},
 };
 static const int PROFILE_COUNT = sizeof(PROFILES) / sizeof(PROFILES[0]);
 
@@ -25,6 +26,7 @@ static char ssidBuf[40] = "Robot-log";
 static RobotGui gui = GUI_SONIC;
 static float motorScale = 1.0f;
 static bool stored = false;
+static bool experimental = false;
 
 static const RobotProfile *findProfile(const char *key) {
   for (int i = 0; i < PROFILE_COUNT; i++) {
@@ -47,6 +49,7 @@ void robot_identity_begin() {
     strlcpy(bleBuf, prof->bleName, sizeof(bleBuf));
     gui = prof->gui;
     motorScale = prof->motorScale;
+    experimental = prof->experimental;
   } else {
     // No (known) identity on this board: "Robot-xxxx" from the last MAC bytes
     uint8_t mac[6] = {0};
@@ -65,6 +68,7 @@ const char *robotWifiSsid() { return ssidBuf; }
 RobotGui robotGui() { return gui; }
 float robotMotorScale() { return motorScale; }
 bool robotIdentityStored() { return stored; }
+bool robotExperimental() { return experimental; }
 
 bool robotSetIdentity(const char *key) {
   const RobotProfile *prof = findProfile(key);

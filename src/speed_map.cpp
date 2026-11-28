@@ -3,6 +3,7 @@
 #include "logger.h"
 #include <Preferences.h>
 #include <math.h>
+#include "robot_config.h"   // robotExperimental(): speed learning only on Shadow for now
 
 // ---- current track (one of TRACK_SLOTS saved ones) ----
 static char trackName[TRACK_NAME_LEN] = "default";
@@ -101,6 +102,8 @@ void speedmap_begin() {
   dynamicUp = p.getBool("up", false);
   frozen = p.getBool("frz", false);
   gripOn = p.getBool("grip", true);
+  // not Shadow: learning OFF (and saved as OFF the next time anything is saved)
+  if (!robotExperimental()) enabled = false;
   // firmware before named tracks: one map in "f"/"lap" -> becomes track "default"
   if (!p.isKey("n0") && p.isKey("f")) {
     float f[SPEEDMAP_PARTS];
@@ -361,6 +364,7 @@ static void selectTrack(const char *name, Print &out) {
 // mode as in speedmap_mode(): 0 off, 1 slow down only, 2 dynamic, 3 frozen
 void speedmap_set_mode(int mode) {
   if (mode == speedmap_mode() || mode < 0 || mode > 3) return;
+  if (!robotExperimental() && mode != 0) { logEvent("speed learning: Shadow only for now"); return; }
   enabled = mode != 0;
   if (mode == 1 || mode == 2) { dynamicUp = mode == 2; frozen = false; }
   if (mode == 3) frozen = true;
@@ -408,6 +412,10 @@ bool speedmap_command(const char *cmd, bool driving, Print &out) {
   if (strncmp(cmd, "map", 3) != 0 || (cmd[3] != 0 && cmd[3] != ' ')) return false;
   const char *arg = cmd[3] ? cmd + 4 : "";
   // switching modes never deletes what was learned (only "map reset" does)
+  if (!robotExperimental() && (strcmp(arg, "on") == 0 || strcmp(arg, "dynamic") == 0 || strcmp(arg, "freeze") == 0)) {
+    out.println("speed learning: Shadow only for now - stays OFF on this robot");
+    arg = "";   // just show the (OFF) state below
+  }
   if (strcmp(arg, "on") == 0) {
     enabled = true; dynamicUp = false; frozen = false;
     saveSlot(); logEvent("speed map: slow down only (learning)");

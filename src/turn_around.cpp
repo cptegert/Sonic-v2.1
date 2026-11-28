@@ -5,6 +5,7 @@
 #include "lap_detect.h"
 #include "logger.h"
 #include <Preferences.h>
+#include "robot_config.h"   // robotExperimental(): turn-around only on Shadow for now
 
 extern Servo servo;
 
@@ -47,18 +48,21 @@ void turnaround_begin() {
   fwdMs = constrain(p.getShort("fwd", TURN_DEF_FWD_MS), 200, 5000);
   frontCm = constrain(p.getShort("front", TURN_DEF_FRONT_CM), 5, 100);
   p.end();
+  if (!robotExperimental()) autoOn = false;
 }
 
 bool turnaround_active() { return phase != T_IDLE; }
 bool turnaround_auto() { return autoOn; }
 void turnaround_set_auto(bool on) {
   if (on == autoOn) return;
+  if (on && !robotExperimental()) { logEvent("turn-around: Shadow only for now"); return; }
   autoOn = on;
   saveSettings();
   logEvent("auto turn-around %s", on ? "ON" : "OFF");
 }
 
 bool turnaround_request(const char *why) {
+  if (!robotExperimental()) return false;
   if (!autonomousNow) return false;
   if (phase != T_IDLE || pending) return true;
   pending = true;
@@ -191,13 +195,18 @@ void turnaround_info(char *buf, size_t len) {
   int fwd, back, pos;
   bool det;
   lap_ww(&fwd, &back, &pos, &det);
-  if (phase != T_IDLE) snprintf(buf, len, "TURNING %s %d", dir > 0 ? "L" : "R", steps);
+  if (!robotExperimental()) snprintf(buf, len, "Shadow only");
+  else if (phase != T_IDLE) snprintf(buf, len, "TURNING %s %d", dir > 0 ? "L" : "R", steps);
   else if (det) snprintf(buf, len, "WRONG WAY? b%d f%d", back, fwd);
   else if (fwd > 0 || back > 0) snprintf(buf, len, "ok f%d b%d", fwd, back);
   else snprintf(buf, len, "auto %s, no lap yet", autoOn ? "on" : "off");
 }
 
 bool turnaround_command(const char *cmd, bool driving, Print &out) {
+  if (!robotExperimental() && (strcmp(cmd, "turn") == 0 || strncmp(cmd, "uturn", 5) == 0)) {
+    out.println("turn-around: Shadow only for now");
+    return true;
+  }
   if (strcmp(cmd, "turn") == 0) {
     if (turnaround_request("command")) out.println("turning around");
     else out.println("turn: only while driving autonomously");

@@ -114,6 +114,12 @@ or `tools\log.bat shadow term`.
 Everything here is **off by default**: with this firmware the robot drives exactly as
 before until you switch something on.
 
+**Shadow only for now** (2026-11-29): speed learning and turn-around work only on the
+robot with identity `shadow`. On Sonic / Knuckles this firmware keeps speed learning
+OFF and refuses `turn` / `uturn` (the answer says "Shadow only for now"). Lap times,
+logging and wrong-way *detection* (logging) still run everywhere. To allow another
+robot later: `experimental` in `PROFILES`, `src/robot_config.cpp`.
+
 - **Turn around now:** dashboard "Turn around & grip" → **Turn around now**, or the
   command `turn`. Only while driving autonomously. The LED is **yellow** while turning.
   The turn: forward with full lock towards the side with more room until something is
@@ -134,7 +140,9 @@ before until you switch something on.
 
 ### RemoteXY app buttons for these (optional)
 In the RemoteXY editor, in **both** projects (Sonic and Shadow), add these elements,
-**same names, same order, same types** (main page is best for the button):
+**same names, same order, same types** (main page is best for the button). Sonic needs
+them too because both apps share one variable layout in the firmware; on Sonic they do
+nothing (put them on its last page, the text shows "Shadow only"):
 
 | # | Element | Variable name | Settings |
 |---|---|---|---|
