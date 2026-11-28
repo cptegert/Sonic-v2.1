@@ -56,6 +56,17 @@ extern Preferences preferences;
 
 
 
+// App controls for turn-around / grip / speed learning (2026-11-29). 0 until BOTH GUI
+// arrays (Sonic + Shadow) are regenerated in the RemoteXY editor with these elements:
+//   TURN_AROUND_button (button), auto_turn_switch (switch), grip_switch (switch),
+//   learn_mode_select (select, 4 positions: Off / Use / Learn slow / Learn +fast),
+//   turn_info (text string, 21 chars, output)
+// The struct order below must then match the generated code exactly. With 0 the
+// firmware works as before; the same things are on the dashboard / commands.
+#ifndef APP_CONTROLS
+#define APP_CONTROLS 0
+#endif
+
 // Both GUI byte arrays are in every firmware; the identity picks one at startup.
 // The struct below is shared: both GUIs use exactly the same variables.
 #include "RemoteXY_GUI_Sonic.h"
@@ -93,6 +104,12 @@ struct {
   uint8_t CALIBRATE_MPU_COMPASS; // =1 if button pressed, else =0, from 0 to 1
   float UPHILL_MULTIPLIER;
   float DOWNHILL_MULTIPLIER;
+#if APP_CONTROLS
+  uint8_t TURN_AROUND_button; // =1 if button pressed, else =0
+  uint8_t auto_turn_switch;   // =1 if switch ON and =0 if OFF
+  uint8_t grip_switch;        // =1 if switch ON and =0 if OFF
+  uint8_t learn_mode_select;  // from 0 to 3
+#endif
 
     // output variables
   float speed_linearbar; // from 0 to 100
@@ -118,6 +135,9 @@ struct {
   float DELTA_Y;
   uint8_t Saved_string; // from 0 to 1
   float CYCLE_TIME_SHOW;
+#if APP_CONTROLS
+  char turn_info[21];         // string UTF8 end zero
+#endif
 
     // other variable
   uint8_t connect_flag;  // =1 if wire connected, else =0

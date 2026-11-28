@@ -28,6 +28,7 @@ void speedmap_template_learned(const float *t);
 const char *speedmap_track_name();
 int speedmap_lap_margin();                              // average closest side distance per part, -1 = n/a
 void speedmap_wheels_cleaned();
+void speedmap_sig_changed();                            // lap signature changed: save with the track
 
 static float medianRecent() {
   float t[5];
@@ -89,6 +90,28 @@ static inline int8_t q8(float v) { return (int8_t)constrain(lroundf(v), -127, 12
 static int trWarm = 0;
 static int wwFwd = 0, wwRev = 0, wwPos = -1, wwCount = 0;
 static bool wwDetected = false;
+static bool sigFresh = false;   // new lap mark: the next regular lap replaces the signature
+static float sigSym = -1;       // lap_ww_symmetry()
+
+// best match of the signature with itself driven backwards (time reversed, left/right
+// swapped), over all shifts: ~1 = looks the same both ways (figure-8)
+static void computeSymmetry() {
+  if (sigN < 3 * WW_WIN) { sigSym = -1; return; }
+  float best = -1;
+  for (int k = 0; k < sigN; k++) {
+    float dot = 0, n1 = 0, n2 = 0;
+    for (int i = 0; i < sigN; i++) {
+      int j = (k - i + sigN) % sigN;
+      float a1 = sigS[i], a2 = sigR[i], b1 = -sigS[j], b2 = -sigR[j];
+      dot += a1 * b1 + a2 * b2;
+      n1 += a1 * a1 + a2 * a2;
+      n2 += b1 * b1 + b2 * b2;
+    }
+    float c = (n1 > 0 && n2 > 0) ? dot / sqrtf(n1 * n2) : 0;
+    if (c > best) best = c;
+  }
+  sigSym = best < 0 ? 0 : best;
+}
 
 static void sigLapStart() { recN = 0; recOk = true; }
 
@@ -110,13 +133,16 @@ static void trackerReset() {
 
 static void sigLapDone(bool consistent) {
   if (consistent && recOk && recN >= 3 * WW_WIN) {
-    if (sigN == 0 || abs(recN - sigN) > sigN / 6) {
+    if (sigN == 0 || sigFresh || abs(recN - sigN) > sigN / 6) {
       bool first = sigN == 0;
       memcpy(sigS, recS, recN);
       memcpy(sigR, recR, recN);
       sigN = recN;
+      sigFresh = false;
       trackerReset();
-      if (first) logEvent("lap signature learned (%d samples): wrong-way check on", sigN);
+      computeSymmetry();
+      if (first) logEvent("lap signature learned (%d samples): wrong-way check on, looks %.0f%% the same backwards",
+                          sigN, sigSym * 100);
     } else {
       for (int i = 0; i < sigN; i++) {   // blend in, stretched to the signature length
         float x = i * (recN - 1) / (float)(sigN - 1);
@@ -126,7 +152,9 @@ static void sigLapDone(bool consistent) {
         sigS[i] = q8(0.7f * sigS[i] + 0.3f * (recS[a] * (1 - f) + recS[b] * f));
         sigR[i] = q8(0.7f * sigR[i] + 0.3f * (recR[a] * (1 - f) + recR[b] * f));
       }
+      computeSymmetry();
     }
+    speedmap_sig_changed();
   }
   sigLapStart();
 }
@@ -232,8 +260,9 @@ static void learnTemplate(uint32_t now) {
   synced = true;
   tmplProven = false;
   tmplLaps = 0;
-  sigN = 0;            // new lap mark: the signature starts at the old one -> learn it again
-  trackerReset();
+  // new lap mark: the signature starts at the old one -> the next regular lap replaces
+  // it (until then the old one still works for the wrong-way check: it looks at all places)
+  sigFresh = sigN > 0;
   sigLapStart();
   lastLapMs = now;
   resetStats();  // lap statistics count from the fingerprint point
@@ -397,6 +426,34 @@ bool lap_wrong_way() { return wrongWay; }
 
 void lap_ww(int *fwd100, int *back100, int *pos1000, bool *detected) {
   *fwd100 = wwFwd; *back100 = wwRev; *pos1000 = wwPos; *detected = wwDetected;
+}
+
+float lap_ww_symmetry() { return sigSym; }
+
+void lap_turned_around() {
+  trackerReset();
+  wrongWay = false;
+}
+
+int lap_sig_export(uint8_t *buf, int max) {
+  if (sigN < 3 * WW_WIN || max < 1 + 2 * sigN) return 0;
+  buf[0] = (uint8_t)sigN;
+  memcpy(buf + 1, sigS, sigN);
+  memcpy(buf + 1 + sigN, sigR, sigN);
+  return 1 + 2 * sigN;
+}
+
+void lap_sig_import(const uint8_t *buf, int len) {
+  int n = (buf && len >= 1) ? buf[0] : 0;
+  if (n < 3 * WW_WIN || n > SIG_MAX || len != 1 + 2 * n) n = 0;
+  if (n) {
+    memcpy(sigS, buf + 1, n);
+    memcpy(sigR, buf + 1 + n, n);
+  }
+  sigN = n;
+  sigFresh = false;
+  trackerReset();
+  computeSymmetry();
 }
 
 int lap_phase_permille() {

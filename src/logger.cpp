@@ -9,6 +9,7 @@
 #include "distance_sensors.h"  // printSensorDiagnostics
 #include "robot_config.h"      // ROBOT_NAME
 #include "lap_detect.h"        // lap count in the status line
+#include "turn_around.h"       // turn / uturn commands
 #include "speed_map.h"         // map commands
 
 // ============================================================================
@@ -350,6 +351,7 @@ static void handleCommand(const char *cmd, bool driving, Print &out) {
   if (commandHook && commandHook(cmd, driving, out)) return;
   if (speedmap_command(cmd, driving, out)) return;
   if (lap_command(cmd, out)) return;
+  if (turnaround_command(cmd, driving, out)) return;
   if (strcmp(cmd, "log") == 0) {
     if (driving) { out.println("Not while driving (turn main switch OFF)"); return; }
     flushEvents(bootNo);
@@ -396,7 +398,7 @@ static void handleCommand(const char *cmd, bool driving, Print &out) {
     LittleFS.remove(LOG_FILE_OLD);
     out.println("Log cleared");
   } else if (cmd[0] != 0) {
-    out.println("Commands: log (print flash log), status (live state), sensors (raw sensor data), on/off <FFL|FL|L|M|R|FR|FFR|all>, scan (I2C bus), params, set kp|ki|kd|speed <v>, start <s>, stop, map [on|dynamic|freeze|off|reset], track [name|rename <new>], mark <text>, save, rounds [clear], name [robot], clear (delete log)");
+    out.println("Commands: log (print flash log), status (live state), sensors (raw sensor data), on/off <FFL|FL|L|M|R|FR|FFR|all>, scan (I2C bus), params, set kp|ki|kd|speed <v>, start <s>, stop, map [on|dynamic|freeze|off|reset], grip [on|off], turn, uturn [on|off|spd|rev|fwd|front], track [name|rename <new>], mark <text>, save, rounds [clear], name [robot], clear (delete log)");
   }
 }
 

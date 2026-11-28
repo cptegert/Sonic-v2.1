@@ -5,6 +5,7 @@
 #include "logger.h"
 #include "lap_detect.h"
 #include "speed_map.h"
+#include "turn_around.h"
 // Note: We don't include RemoteXY_Config.h here to avoid multiple definition errors.
 // Instead, we use global copies of the needed fields (declared in globals.h)
 
@@ -42,6 +43,22 @@ void autonomous_mode() {
   pidTel.left = left_distance;
   pidTel.middle = middle_distance;
   pidTel.right = right_distance;
+
+  // ===================================================================================
+  //   TURN AROUND (turn_around.h): while it runs it drives motor + servo itself
+  // ===================================================================================
+  static bool wasTurning = false;
+  if (turnaround_step()) {
+    wasTurning = true;
+    reversing = false;   // its own reversing; the normal stuck logic starts over afterwards
+    closeStart = 0;
+    return;
+  }
+  if (wasTurning) {      // just finished: no steering jerk from old PID state
+    wasTurning = false;
+    integral = 0.0;
+    previous_error = 0.0;
+  }
 
   // ===================================================================================
   //        STUCK DETECTION → ENTER REVERSING MODE IF ANY SENSOR <20CM FOR > 0.9 SEC

@@ -62,5 +62,8 @@ bool speedmap_command(const char *cmd, bool driving, Print &out);   // map ... /
 const char *speedmap_track_name();
 int speedmap_mode();                   // 0 off, 1 slow down only, 2 dynamic, 3 frozen
 const char *speedmap_mode_name();
+void speedmap_set_mode(int mode);      // as speedmap_mode(); same as the map commands
+bool speedmap_grip();                  // grip compensation on (default) / off ("grip on|off")
+void speedmap_set_grip(bool on);
 
 #endif

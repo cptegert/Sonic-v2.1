@@ -16,6 +16,7 @@ static bool trouble[SPEEDMAP_PARTS];   // in the current lap
 static bool enabled = true;
 static bool dynamicUp = false;          // "map dynamic": also faster where it is safe
 static bool frozen = false;             // "map freeze": use what was learned, learn nothing
+static bool gripOn = true;              // "grip off": no slowing down for sliding wider
 static float ceilF[SPEEDMAP_PARTS];     // dynamic: factor where trouble happened (minus a bit)
 static bool dirty = false;             // learned something since the last save
 static bool wasDriving = false;
@@ -50,8 +51,15 @@ static void saveSlot() {
   key(k, 't', slot);
   if (haveTmpl) p.putBytes(k, tmpl, sizeof(tmpl)); else p.remove(k);
   key(k, 'u', slot); p.putUInt(k, use);
+  {
+    uint8_t sig[LAP_SIG_BYTES];        // wrong-way signature of this track (lap_detect.h)
+    int n = lap_sig_export(sig, sizeof(sig));
+    key(k, 'g', slot);
+    if (n) p.putBytes(k, sig, n); else p.remove(k);
+  }
   p.putUChar("cur", slot);
   p.putBool("on", enabled);
+  p.putBool("grip", gripOn);
   p.putBool("up", dynamicUp);
   p.putBool("frz", frozen);
   p.end();
@@ -73,6 +81,13 @@ static void loadSlot(Preferences &p, int i) {
   mapLapS = p.getFloat(k, 0);
   key(k, 't', i);
   haveTmpl = p.getBytesLength(k) == sizeof(tmpl) && p.getBytes(k, tmpl, sizeof(tmpl)) == sizeof(tmpl);
+  {
+    uint8_t sig[LAP_SIG_BYTES];
+    key(k, 'g', i);
+    size_t n = p.getBytesLength(k);
+    if (n > 0 && n <= sizeof(sig) && p.getBytes(k, sig, n) == n) lap_sig_import(sig, (int)n);
+    else lap_sig_import(nullptr, 0);
+  }
   for (int j = 0; j < SPEEDMAP_PARTS; j++) { trouble[j] = false; partBase[j] = 0; }
   dirty = false;
 }
@@ -85,6 +100,7 @@ void speedmap_begin() {
   enabled = p.getBool("on", true);
   dynamicUp = p.getBool("up", false);
   frozen = p.getBool("frz", false);
+  gripOn = p.getBool("grip", true);
   // firmware before named tracks: one map in "f"/"lap" -> becomes track "default"
   if (!p.isKey("n0") && p.isKey("f")) {
     float f[SPEEDMAP_PARTS];
@@ -144,6 +160,14 @@ static void describe(char *buf, size_t len) {
 }
 
 float speedmap_saved_lap_s() { return mapLapS; }
+void speedmap_sig_changed() { dirty = true; }
+bool speedmap_grip() { return gripOn; }
+void speedmap_set_grip(bool on) {
+  if (on == gripOn) return;
+  gripOn = on;
+  saveSlot();
+  logEvent("grip compensation %s", on ? "ON (slows down where it slides wider)" : "OFF");
+}
 
 // called by lap_detect.cpp when a lap is completed. troubleOnly = an irregular (long)
 // lap: only "trouble here -> slower" is learned from it.
@@ -192,7 +216,7 @@ void speedmap_lap_done(bool consistent, bool troubleOnly) {
       if (partMin[i] < 999) {
         if (partBase[i] <= 0) partBase[i] = partMin[i];
         else {
-          slid = !trouble[i] && partMin[i] < partBase[i] - GRIP_DROP_CM;
+          slid = gripOn && !trouble[i] && partMin[i] < partBase[i] - GRIP_DROP_CM;
           partBase[i] += GRIP_BASE_ALPHA * (partMin[i] - partBase[i]);
         }
       }
@@ -325,6 +349,7 @@ static void selectTrack(const char *name, Print &out) {
     resetMap();
     mapLapS = 0;
     haveTmpl = false;
+    lap_sig_import(nullptr, 0);
     for (int j = 0; j < SPEEDMAP_PARTS; j++) { trouble[j] = false; partBase[j] = 0; }
     if (old.length()) logEvent("track memory full: '%s' forgotten", old.c_str());
     logEvent("track -> '%s' (new: learning from scratch)", trackName);
@@ -333,7 +358,26 @@ static void selectTrack(const char *name, Print &out) {
   listTracks(out);
 }
 
+// mode as in speedmap_mode(): 0 off, 1 slow down only, 2 dynamic, 3 frozen
+void speedmap_set_mode(int mode) {
+  if (mode == speedmap_mode() || mode < 0 || mode > 3) return;
+  enabled = mode != 0;
+  if (mode == 1 || mode == 2) { dynamicUp = mode == 2; frozen = false; }
+  if (mode == 3) frozen = true;
+  saveSlot();
+  logEvent("speed map: %s", modeName());
+}
+
 bool speedmap_command(const char *cmd, bool driving, Print &out) {
+  if (strncmp(cmd, "grip", 4) == 0 && (cmd[4] == 0 || cmd[4] == ' ')) {
+    const char *arg = cmd[4] ? cmd + 5 : "";
+    if (strcmp(arg, "on") == 0) speedmap_set_grip(true);
+    else if (strcmp(arg, "off") == 0) speedmap_set_grip(false);
+    else if (arg[0]) { out.println("grip | grip on | grip off"); return true; }
+    out.printf("GRIP %s (works only while speed learning is on: map on / map dynamic; now %s)\n",
+               gripOn ? "on" : "off", modeName());
+    return true;
+  }
   if (strncmp(cmd, "track", 5) == 0 && (cmd[5] == 0 || cmd[5] == ' ')) {
     const char *arg = cmd[5] ? cmd + 6 : "";
     if (!arg[0]) { listTracks(out); return true; }
@@ -379,7 +423,7 @@ bool speedmap_command(const char *cmd, bool driving, Print &out) {
   else if (strcmp(arg, "off") == 0) { enabled = false; saveSlot(); logEvent("speed map OFF - kept, not used, not learning"); }
   else if (strcmp(arg, "reset") == 0) {
     if (driving) { out.println("map reset: not while driving"); return true; }
-    resetMap(); mapLapS = 0; haveTmpl = false; saveSlot();
+    resetMap(); mapLapS = 0; haveTmpl = false; lap_sig_import(nullptr, 0); saveSlot();
     for (int i = 0; i < SPEEDMAP_PARTS; i++) partBase[i] = 0;
     logEvent("speed map + lap mark of track '%s' reset", trackName);
   }

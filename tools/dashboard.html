@@ -221,6 +221,23 @@ input[type=number]{width:80px}
     <div id="wwScore" style="margin-top:6px"></div>
   </section>
 
+  <section class="card" data-card="turn">
+    <h2>Turn around &amp; grip <small>answers show in the robot log below</small></h2>
+    <div class="row">
+      <button data-cmd="turn" class="big" title="multi-point turn right now (only while driving autonomously)">⟲ Turn around now</button>
+      <span class="small muted">Auto turn-around when it is sure it drives the wrong way:</span>
+      <button data-cmd="uturn on">Auto ON</button>
+      <button data-cmd="uturn off">Auto OFF</button>
+      <button data-cmd="uturn" title="settings + whether this track looks the same driven backwards">Show</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <span class="small muted">Grip compensation (slows down where it slides wider; only while speed learning is on):</span>
+      <button data-cmd="grip on">Grip ON</button>
+      <button data-cmd="grip off">Grip OFF</button>
+    </div>
+    <div class="small muted" style="margin-top:6px">Auto is OFF by default and never turns on a track that looks the same backwards (figure-8). Tune the turn with commands: <code>uturn spd 30</code> (forward %), <code>uturn rev 600</code> (ms per reverse step), <code>uturn fwd 1500</code> (ms per forward step at most), <code>uturn front 18</code> (cm: forward step ends).</div>
+  </section>
+
   <section class="card" data-card="laps">
     <h2>Laps <small id="lapSummary"></small></h2>
     <svg id="lapChart" viewBox="0 0 1000 160"></svg>

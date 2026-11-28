@@ -109,6 +109,46 @@ One program at a time talks to the robot (close the dashboard before
 `auto_run.py` / `batch_run.py`). Old terminal viewer: `tools/log.sh shadow term`
 or `tools\log.bat shadow term`.
 
+## Turn around, auto turn-around, grip on/off (branch `turnaround`)
+
+Everything here is **off by default**: with this firmware the robot drives exactly as
+before until you switch something on.
+
+- **Turn around now:** dashboard "Turn around & grip" → **Turn around now**, or the
+  command `turn`. Only while driving autonomously. The LED is **yellow** while turning.
+  The turn: forward with full lock towards the side with more room until something is
+  close in front, short pause, reverse with the other lock (blind: no rear sensors),
+  pause, forward again … until it looked at a wall and now sees far ahead again
+  (max 5 forward steps / 7 s, then it just drives on).
+- **Auto turn-around:** `uturn on` / `uturn off` (saved on the robot). Turns when the
+  wrong-way detection is sure for 1 s (backwards match ≥ 60 %), not in the first 6 s of
+  a drive and not within 10 s of the last turn. **Never on a track that looks the same
+  driven backwards** (figure-8): `uturn` shows how much the current track does.
+  The wrong-way data is now saved per track, so after it has learned the track once
+  (a few regular laps), the detection works from the start of the next drive.
+- **Tuning the turn:** `uturn spd 30` (forward speed %), `uturn rev 600` (ms per
+  reverse step), `uturn fwd 1500` (ms per forward step at most), `uturn front 18`
+  (cm in front that ends a forward step). Saved on the robot.
+- **Grip compensation on/off:** `grip on` / `grip off` (default on, as before). It
+  only does anything while speed learning is *Learn: …*.
+
+### RemoteXY app buttons for these (optional)
+In the RemoteXY editor, in **both** projects (Sonic and Shadow), add these elements,
+**same names, same order, same types** (main page is best for the button):
+
+| # | Element | Variable name | Settings |
+|---|---|---|---|
+| 1 | Button | `TURN_AROUND_button` | caption "TURN" |
+| 2 | Switch | `auto_turn_switch` | caption "Auto turn" |
+| 3 | Switch | `grip_switch` | caption "Grip" |
+| 4 | Select | `learn_mode_select` | 4 positions: Off / Use / Learn slow / Learn +fast |
+| 5 | Text string (output) | `turn_info` | length 21 |
+
+Then send the two generated code files (whole files). The GUI arrays go into
+`src/RemoteXY_GUI_Sonic.h` / `src/RemoteXY_GUI_Shadow.h`, the struct order is checked
+against `src/RemoteXY_Config.h`, and `APP_CONTROLS` is set to 1. **Do not** set it to 1
+without the new GUI arrays: the app's values would be shifted.
+
 ## 4. RemoteXY app
 
 After a name change the phone may still show the old Bluetooth name (cache):
@@ -125,4 +165,4 @@ Opening the monitor restarts the robot; wait a few seconds until it has started.
 
 ## Useful serial commands (Serial Monitor, 115200)
 
-`name`, `params`, `sensors`, `scan`, `log`, `status`, `track [name]`, `map`, `mark <text>`, `save`, `help`
+`name`, `params`, `sensors`, `scan`, `log`, `status`, `track [name]`, `map`, `grip [on|off]`, `turn`, `uturn [on|off]`, `mark <text>`, `save`, `help`

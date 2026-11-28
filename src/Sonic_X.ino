@@ -16,8 +16,10 @@
 #include "robot_config.h"  // robot identity (name, Bluetooth, GUI, motor scale)
 #include "lap_detect.h"    // lap times from sensor data
 #include "speed_map.h"     // learned per-track-part speed reduction
+#include "turn_around.h"   // turn around (command, app button, wrong-way detection)
 extern bool reversing;  // autonomousDriving.cpp, for the logger
 void sendTelemetry(bool driving, float cycleTimeMs);
+void app_controls_sync();
 bool remoteCommand(const char *cmd, bool driving, Print &out);
 void remoteRunWatchdog();
 bool sensorFailsafe();
@@ -75,6 +77,7 @@ unsigned long startButtonLastChange = 0; // time of last raw change
 //   countdown after release             -> blue blink, once every second (0.5 s on, 0.5 s off)
 //   driving (autonomous)                -> solid green
 //   driving (manual)                    -> solid purple
+//   turning around (turn_around.h)      -> solid yellow
 //   main switch OFF, button not held    -> dim white (ready)
 uint32_t statusLedColor = 0;  // last color sent to the LED (0 = off)
 void setStatusLed(uint32_t color) {
@@ -108,6 +111,7 @@ void setup() {
   robot_identity_begin();  // which robot is this board? (stored in flash, see robot_config.h)
   logger_begin();  // logs reset reason + previous session black box
   speedmap_begin();  // learned speed map from the last drive
+  turnaround_begin();  // turn-around settings (auto off by default)
   if (robotIdentityStored()) logEvent("identity: %s (%s)", robotName(), robotKey());
   else logEvent("no identity stored -> %s (set with: name <robot>)", robotName());
   // Watchdog from here on, not only in loop(): a hang during startup (e.g. a sensor
@@ -282,9 +286,15 @@ void loop() {
  DOWNHILL_MULTIPLIER = RemoteXY.DOWNHILL_MULTIPLIER;
  UPHILL_MULTIPLIER = RemoteXY.UPHILL_MULTIPLIER;
 
+  app_controls_sync();  // app buttons for turn-around / grip / speed learning (if in the GUI)
+
 //if MAIN_SWITCH ON
   logStage(STAGE_DRIVE);
   bool driving = false;  // for the logger: countdown finished, motors under control
+  // Turn-around state machine: runs only while driving autonomously. Uses last loop's
+  // "driving" decision: the countdown / sensor checks below decide this loop's.
+  static bool drovePrevLoop = false;
+  turnaround_loop(drovePrevLoop && Start_switch == 1 && manual_mode_switch == 0);
   if (Start_switch==1) {
     // If not already waiting for the 5-second delay
     if (waitingForStart == false) {
@@ -319,8 +329,9 @@ void loop() {
       setStatusLed(pixel.Color(255, 0, 0));
     } else if (shouldStart) {
       driving = true;
-      // driving: purple = manual, green = autonomous
-      setStatusLed(manual_mode_switch == 1 ? pixel.Color(160, 0, 255) : pixel.Color(0, 255, 0));
+      // driving: purple = manual, green = autonomous, yellow = turning around
+      setStatusLed(manual_mode_switch == 1 ? pixel.Color(160, 0, 255)
+                   : turnaround_active() ? pixel.Color(255, 200, 0) : pixel.Color(0, 255, 0));
       //if MANUAL_MODE
       if (manual_mode_switch==1) {
         manual_mode();
@@ -430,7 +441,8 @@ void loop() {
     ls.driving = driving;
     ls.leftCm = distances[0];
     ls.rightCm = distances[2];
-    ls.disturbed = reversing || pidTel.trapped || manual_mode_switch == 1;
+    bool turning = turnaround_active();
+    ls.disturbed = reversing || pidTel.trapped || manual_mode_switch == 1 || turning;
     ls.reversing = reversing;
     ls.trapped = pidTel.trapped;
     ls.minDistCm = distancesAll[0];
@@ -440,10 +452,12 @@ void loop() {
     ls.speedUs = (int)final_speed;
     ls.steer = (steer_output - SERVO_CENTER_US) / (float)(SERVO_MAX_US - SERVO_CENTER_US);
     lap_update(ls);
-    speedmap_update(driving && manual_mode_switch == 0, (int)min(distances[0], distances[2]),
-                    reversing, pidTel.trapped, false);
+    // while turning around: no trouble / wall distances for the speed map (not the track's fault)
+    speedmap_update(driving && manual_mode_switch == 0, turning ? 999 : (int)min(distances[0], distances[2]),
+                    reversing && !turning, pidTel.trapped && !turning, false);
   }
   logger_loop(snap);
+  drovePrevLoop = driving && !sensorsBlind;
   switchAfterLastLoop = RemoteXY.Start_switch;
   sendTelemetry(driving, cycleTimeMs);
   logStage(STAGE_LOOP_END);
@@ -457,7 +471,7 @@ void loop() {
 static const char *TELEMETRY_HEADER =
   "t_ms,loop,cyc_ms,manual,rev,trapped,FFL,FL,L,M,R,FR,FFR,left,mid,right,"
   "bias,error,p,i,d,pid,steer_us,speed_us,steer_mult,brake,kp,ki,kd,speed_limit,ble,lap,part,smf,ww,"
-  "ph,wpos,wfwd,wback,wwd";
+  "ph,wpos,wfwd,wback,wwd,turn";
 
 void sendTelemetry(bool driving, float cycleTimeMs) {
   static bool wasDriving = false;
@@ -484,7 +498,7 @@ void sendTelemetry(bool driving, float cycleTimeMs) {
   snprintf(line, sizeof(line),
            "T,%lu,%lu,%.1f,%u,%u,%u,%d,%d,%d,%d,%d,%d,%d,%.0f,%.0f,%.0f,"
            "%.1f,%.1f,%.1f,%.2f,%.1f,%.1f,%.0f,%.0f,%.2f,%.2f,%.2f,%.3f,%.2f,%.0f,%u,%d,%d,%.2f,%d,"
-           "%d,%d,%d,%d,%d",
+           "%d,%d,%d,%d,%d,%d",
            (unsigned long)now, (unsigned long)loopNo++, cycleTimeMs, manual_mode_switch,
            t.reversing, t.trapped,
            distancesAll[0], distancesAll[1], distancesAll[2], distancesAll[3],
@@ -494,10 +508,55 @@ void sendTelemetry(bool driving, float cycleTimeMs) {
            manual_mode_switch ? steer_output : t.steerUs,
            manual_mode_switch ? final_speed : t.speedUs,
            t.steerMult, t.brake, kp, ki, kd, speed_limit, RemoteXY.connect_flag, lap_count(), speedmap_part() + 1, speedmap_factor(), lap_wrong_way(),
-           lap_phase_permille(), wwPos, wwFwd, wwBack, (int)wwDet);
+           lap_phase_permille(), wwPos, wwFwd, wwBack, (int)wwDet, (int)turnaround_active());
   wifiLog_send(line);
 } 
 
+
+// ============================================================================
+// APP CONTROLS (RemoteXY_Config.h, APP_CONTROLS): turn-around button, auto turn-around
+// switch, grip switch, speed learning select, info text. Two-way: a change in the app
+// is applied; a change from the dashboard / serial is shown in the app.
+// ============================================================================
+void app_controls_sync() {
+#if APP_CONTROLS
+  // select position <-> speedmap_mode(): Off, Use (frozen), Learn slow, Learn +fast
+  static const uint8_t SEL_TO_MODE[4] = {0, 3, 1, 2};
+  static const uint8_t MODE_TO_SEL[4] = {0, 2, 3, 1};
+  static bool first = true;
+  static uint8_t lastAuto, lastGrip, lastSel, lastBtn = 0;
+  static uint32_t lastInfoMs = 0;
+  if (first) {
+    first = false;
+    RemoteXY.auto_turn_switch = lastAuto = turnaround_auto();
+    RemoteXY.grip_switch = lastGrip = speedmap_grip();
+    RemoteXY.learn_mode_select = lastSel = MODE_TO_SEL[speedmap_mode()];
+  }
+  if (RemoteXY.auto_turn_switch != lastAuto) turnaround_set_auto(RemoteXY.auto_turn_switch);
+  else if (turnaround_auto() != lastAuto) RemoteXY.auto_turn_switch = turnaround_auto();
+  lastAuto = RemoteXY.auto_turn_switch;
+
+  if (RemoteXY.grip_switch != lastGrip) speedmap_set_grip(RemoteXY.grip_switch);
+  else if (speedmap_grip() != lastGrip) RemoteXY.grip_switch = speedmap_grip();
+  lastGrip = RemoteXY.grip_switch;
+
+  if (RemoteXY.learn_mode_select != lastSel && RemoteXY.learn_mode_select < 4)
+    speedmap_set_mode(SEL_TO_MODE[RemoteXY.learn_mode_select]);
+  else if (MODE_TO_SEL[speedmap_mode()] != lastSel) RemoteXY.learn_mode_select = MODE_TO_SEL[speedmap_mode()];
+  lastSel = RemoteXY.learn_mode_select;
+
+  if (RemoteXY.TURN_AROUND_button && !lastBtn) {   // on press
+    if (turnaround_request("app button")) logEvent("app: turn around");
+    else logEvent("app: turn around ignored (not driving autonomously)");
+  }
+  lastBtn = RemoteXY.TURN_AROUND_button;
+
+  if (millis() - lastInfoMs >= 250) {
+    lastInfoMs = millis();
+    turnaround_info(RemoteXY.turn_info, sizeof(RemoteXY.turn_info));
+  }
+#endif
+}
 
 // ============================================================================
 // REMOTE RUN CONTROL (laptop over Wi-Fi or USB serial), for automated PID tests

@@ -63,5 +63,14 @@ bool lap_command(const char *cmd, Print &out);   // mark <text>
 #define WW_SAMPLES    5       // ... for 5 samples in a row (0.5 s)
 void lap_ww(int *fwd100, int *back100, int *pos1000, bool *detected);
 int lap_phase_permille();          // position the robot assumes (timing), -1 = unknown
+// How much the lap signature looks the same driven backwards, 0..1 (figure-8 ~1),
+// -1 = no signature yet. High = the wrong-way detection can't tell the direction.
+float lap_ww_symmetry();
+void lap_turned_around();          // turn_around.cpp: trackers start over, "wrong way" mark off
+// The signature is saved with the track (speed_map.cpp), so wrong-way detection works
+// from the start of the next drive. export: returns bytes written (0 = none).
+#define LAP_SIG_BYTES  (1 + 2 * 200)
+int lap_sig_export(uint8_t *buf, int max);
+void lap_sig_import(const uint8_t *buf, int len);   // len 0 = forget it
 
 #endif
