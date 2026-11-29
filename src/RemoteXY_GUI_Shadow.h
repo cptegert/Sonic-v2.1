@@ -3,6 +3,9 @@
 // stays in RemoteXY_Config.h (the struct is identical for both robots).
 // When regenerating: paste the new array here, and check that the struct in the
 // generated code is still identical to the one in RemoteXY_Config.h.
+// 2026-11-29: page-3 page switcher fixed by hand: it hid page 3 but showed no page
+// (actions byte 32 -> 33 = hide page 3 + show page 1, like Sonic's). Actions byte =
+// last byte of element 131, 2 bits per page (1 show, 2 hide), page 1 in the low bits.
 #pragma once
 
 uint8_t const PROGMEM RemoteXY_GUI_SHADOW[] =   // 1647 bytes V19 , PRO license required
@@ -76,7 +79,7 @@ uint8_t const PROGMEM RemoteXY_GUI_SHADOW[] =   // 1647 bytes V19 , PRO license 
   7,64,17,82,101,118,101,114,115,101,32,100,117,114,97,116,105,111,110,0,
   7,2,87,48,12,110,64,2,26,2,2,129,2,80,63,7,64,17,67,108,
   111,115,101,32,100,105,115,116,97,110,99,101,32,40,99,109,41,0,131,71,
-  7,32,17,2,17,2,31,80,97,103,101,0,32,1,45,5,20,20,0,2,
+  7,32,17,2,17,2,31,80,97,103,101,0,33,1,45,5,20,20,0,2,
   31,0,74,4,11,40,10,1,2,135,64,83,65,86,69,68,0,129,2,180,
   54,7,64,17,67,121,99,108,101,32,115,112,101,101,100,32,40,109,115,41,
   0,67,4,189,39,11,77,2,26,2,7,2,144,40,10,118,64,2,26,2,
