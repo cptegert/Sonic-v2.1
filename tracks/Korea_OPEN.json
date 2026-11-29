@@ -1,0 +1,113 @@
+{
+ "name": "Korea_OPEN",
+ "created": "2026-11-29 07:07",
+ "notes": "",
+ "layout": {
+  "tiles": [
+   {
+    "x": 5,
+    "y": 4,
+    "type": "ramp",
+    "rot": 1
+   },
+   {
+    "x": 7,
+    "y": 4,
+    "type": "ramp",
+    "rot": 3
+   },
+   {
+    "x": 8,
+    "y": 4,
+    "type": "turn",
+    "rot": 2
+   },
+   {
+    "x": 8,
+    "y": 3,
+    "type": "turn",
+    "rot": 1
+   },
+   {
+    "x": 6,
+    "y": 4,
+    "type": "straight",
+    "rot": 2
+   },
+   {
+    "x": 7,
+    "y": 3,
+    "type": "straight",
+    "rot": 1
+   },
+   {
+    "x": 6,
+    "y": 3,
+    "type": "turn",
+    "rot": 0
+   },
+   {
+    "x": 6,
+    "y": 4,
+    "type": "bridge",
+    "rot": 3
+   },
+   {
+    "x": 6,
+    "y": 5,
+    "type": "turn",
+    "rot": 3
+   },
+   {
+    "x": 7,
+    "y": 5,
+    "type": "turn",
+    "rot": 1
+   },
+   {
+    "x": 7,
+    "y": 6,
+    "type": "turn",
+    "rot": 2
+   },
+   {
+    "x": 5,
+    "y": 6,
+    "type": "turn",
+    "rot": 3
+   },
+   {
+    "x": 5,
+    "y": 5,
+    "type": "turn",
+    "rot": 1
+   },
+   {
+    "x": 4,
+    "y": 5,
+    "type": "turn",
+    "rot": 3
+   },
+   {
+    "x": 4,
+    "y": 4,
+    "type": "turn",
+    "rot": 0
+   },
+   {
+    "x": 6,
+    "y": 6,
+    "type": "straight",
+    "rot": 1
+   }
+  ],
+  "placement": {
+   "x": 6,
+   "y": 6,
+   "dir": 3
+  },
+  "tile_cm": null
+ },
+ "runs": {},
+ "speedtests": []
+}
