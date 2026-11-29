@@ -145,8 +145,10 @@ gyro). With this firmware they do this – **on Shadow**:
 
 | App page | Control in the app | Now means |
 |---|---|---|
-| Color page | **Speed learning: ON / OFF** (was "Color detection") | **Speed learning** (with grip / traction) – OFF = set speed everywhere, nothing learned, right away. ON again = the mode it had before (or *Use, don't learn*) |
-| Color page | **Auto U-turn? ON / OFF** (was "Green first? GREEN / RED") | **Auto turn-around** – ON = on, OFF = off. OFF also stops a turn that is running |
+| Color page, left | **Speed learning:** ON / OFF | **Learning** – OFF = learns nothing more, still uses what it learned (if Use map is ON). ON = learns again (the learn mode it had; switches Use map ON too) |
+| Color page, right | **Grip:** ON / OFF | **Grip / traction compensation** (only acts while learning is ON) |
+| Color page, left | **Auto U-turn?** ON / OFF | **Auto turn-around** – OFF also stops a turn that is running. **False U-turns → this OFF** |
+| Color page, right | **Use map:** ON / OFF | **Use what it learned** – OFF = set speed everywhere at once, nothing learned (learning goes OFF too). **Strange speeds / braking in odd places → this OFF** |
 | Parameter page | button next to **Turn around now** (was "Calibrate mpu/compass") | **Turn around now** (while driving autonomously) |
 
 - Works while driving: switch pages with the **Page** button, flip the switch.
@@ -156,6 +158,11 @@ gyro). With this firmware they do this – **on Shadow**:
   flash write slows the loop during the race. Battery pulled while driving = the
   change is lost: flip it again.
 - On Sonic (or with the `main` firmware) these controls do nothing / jump back to OFF.
+- **Panic = Use map OFF + Auto U-turn OFF**: Shadow then drives exactly like the
+  normal firmware.
+- The map you **draw in the dashboard** is laptop-only (for looking at the data). The
+  robot never gets it and does not drive by it; "Use map" is what the robot learned
+  by itself while driving.
 - **Check at the desk before the race:** flip each one and look at the dashboard robot
   log: `app: speed learning switch OFF` → `speed map: OFF`, `app: auto turn-around
   switch ON` → `auto turn-around ON`.

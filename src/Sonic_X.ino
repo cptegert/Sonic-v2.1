@@ -1,4 +1,5 @@
 #include <Arduino.h>  //library for serial printing - MUST be first
+#include <stddef.h>   // offsetof (RemoteXY layout check)
 #include <Wire.h>  //i2c jaoks?
 #include <ESP32Servo.h>  //for Servo control
 #include "RemoteXY_Config.h" //RemoteXY configuration and variables
@@ -497,89 +498,64 @@ void sendTelemetry(bool driving, float cycleTimeMs) {
 
 
 // ============================================================================
-// APP CONTROLS (RemoteXY_Config.h, APP_CONTROLS): turn-around button, auto turn-around
-// switch, grip switch, speed learning select, info text. Two-way: a change in the app
-// is applied; a change from the dashboard / serial is shown in the app.
+// APP CONTROLS (2026-11-29): Shadow's experiments switched from the phone, mid-race.
+//   Color page  "Speed learning:" ON/OFF (var color_detection_on, was "Color detection")
+//   Color page  "Grip:"           ON/OFF (grip_switch, new)
+//   Color page  "Auto U-turn?"    ON/OFF (green_first, was "Green first?")
+//   Color page  "Use map:"        ON/OFF (use_map_switch, new)
+//   Param. page "Turn around now" button (CALIBRATE_MPU_COMPASS, was "Calibrate ...")
+// (Sonic's layout has the two new switches too, but the old names for the others.)
+// Speed map modes from the two switches:
+//   Use map OFF                -> OFF   (set speed everywhere, nothing learned)
+//   Use map ON,  learning OFF  -> "Use, don't learn" (frozen)
+//   Use map ON,  learning ON   -> the learn mode it had (slow down only / slower+faster)
+//   learning ON turns Use map ON too (learning needs it).
+// Two-way: dashboard / commands show up on the switches. Robots other than Shadow:
+// learning / use map / auto turn jump back to OFF (robotExperimental()).
 // ============================================================================
 void app_controls_sync() {
-#if APP_CONTROLS
-  // select position <-> speedmap_mode(): Off, Use (frozen), Learn slow, Learn +fast
-  static const uint8_t SEL_TO_MODE[4] = {0, 3, 1, 2};
-  static const uint8_t MODE_TO_SEL[4] = {0, 2, 3, 1};
   static bool first = true;
-  static uint8_t lastAuto, lastGrip, lastSel, lastBtn = 0;
-  static uint32_t lastInfoMs = 0;
-  if (first) {
-    first = false;
-    RemoteXY.auto_turn_switch = lastAuto = turnaround_auto();
-    RemoteXY.grip_switch = lastGrip = speedmap_grip();
-    RemoteXY.learn_mode_select = lastSel = MODE_TO_SEL[speedmap_mode()];
-  }
-  if (RemoteXY.auto_turn_switch != lastAuto) turnaround_set_auto(RemoteXY.auto_turn_switch);
-  else if (turnaround_auto() != lastAuto) RemoteXY.auto_turn_switch = turnaround_auto();
-  lastAuto = RemoteXY.auto_turn_switch;
-
-  if (RemoteXY.grip_switch != lastGrip) speedmap_set_grip(RemoteXY.grip_switch);
-  else if (speedmap_grip() != lastGrip) RemoteXY.grip_switch = speedmap_grip();
-  lastGrip = RemoteXY.grip_switch;
-
-  if (RemoteXY.learn_mode_select != lastSel && RemoteXY.learn_mode_select < 4)
-    speedmap_set_mode(SEL_TO_MODE[RemoteXY.learn_mode_select]);
-  else if (MODE_TO_SEL[speedmap_mode()] != lastSel) RemoteXY.learn_mode_select = MODE_TO_SEL[speedmap_mode()];
-  lastSel = RemoteXY.learn_mode_select;
-
-  if (RemoteXY.TURN_AROUND_button && !lastBtn) {   // on press
-    if (turnaround_request("app button")) logEvent("app: turn around");
-    else logEvent("app: turn around ignored (not driving autonomously)");
-  }
-  lastBtn = RemoteXY.TURN_AROUND_button;
-
-  if (millis() - lastInfoMs >= 250) {
-    lastInfoMs = millis();
-    turnaround_info(RemoteXY.turn_info, sizeof(RemoteXY.turn_info));
-  }
-#else
-  // Until the app has its own buttons: three controls of the CURRENT app layout that
-  // did nothing (no color sensor code, no gyro) do this instead (2026-11-29), so
-  // Shadow's experiments can be switched off from the phone mid-race:
-  //   Color page  "Color detection" ON/OFF -> speed learning (with grip) on / OFF
-  //   Color page  "Green first?" GREEN/RED -> auto turn-around on (GREEN) / off (RED)
-  //   Param. page "Calibrate mpu/compass"  -> turn around now (while driving)
-  // (Shadow's layout shows them as "Speed learning:", "Auto U-turn?" ON/OFF and
-  //  "Turn around now", see RemoteXY_GUI_Shadow.h; Sonic's still has the old names)
-  // Two-way: changes from the dashboard / commands show up on the switches. On robots
-  // other than Shadow the switches jump back to OFF (robotExperimental()).
-  static bool first = true;
-  static uint8_t lastLearn, lastAuto;
-  static int onMode = 3;   // mode the learning switch turns back on: last one used, else "Use, don't learn"
+  static uint8_t lastLearn, lastUse, lastGrip, lastAuto;
+  static int learnMode = 1;   // learn mode the switches go back to: the last one used
   int mode = speedmap_mode();
-  if (mode != 0) onMode = mode;
+  if (mode == 1 || mode == 2) learnMode = mode;
+  bool useNow = mode != 0, learnNow = mode == 1 || mode == 2;
   if (first) {
     first = false;
-    RemoteXY.color_detection_on = lastLearn = (mode != 0);
+    RemoteXY.color_detection_on = lastLearn = learnNow;
+    RemoteXY.use_map_switch = lastUse = useNow;
+    RemoteXY.grip_switch = lastGrip = speedmap_grip();
     RemoteXY.green_first = lastAuto = turnaround_auto();
   }
-  if (RemoteXY.color_detection_on != lastLearn) {
+
+  if (RemoteXY.use_map_switch != lastUse) {
+    logEvent("app: use map switch %s", RemoteXY.use_map_switch ? "ON" : "OFF");
+    speedmap_set_mode(!RemoteXY.use_map_switch ? 0 : RemoteXY.color_detection_on ? learnMode : 3);
+  } else if (RemoteXY.color_detection_on != lastLearn) {
     logEvent("app: speed learning switch %s", RemoteXY.color_detection_on ? "ON" : "OFF");
-    speedmap_set_mode(RemoteXY.color_detection_on ? onMode : 0);
-  } else if ((mode != 0) != (lastLearn != 0)) {
-    RemoteXY.color_detection_on = (mode != 0);
+    speedmap_set_mode(RemoteXY.color_detection_on ? learnMode : (RemoteXY.use_map_switch ? 3 : 0));
   }
-  lastLearn = RemoteXY.color_detection_on;
+  mode = speedmap_mode();   // what really happened (refused on other robots)
+  RemoteXY.use_map_switch = lastUse = mode != 0;
+  RemoteXY.color_detection_on = lastLearn = (mode == 1 || mode == 2);
+
+  if (RemoteXY.grip_switch != lastGrip) {
+    logEvent("app: grip switch %s", RemoteXY.grip_switch ? "ON" : "OFF");
+    speedmap_set_grip(RemoteXY.grip_switch);
+  }
+  RemoteXY.grip_switch = lastGrip = speedmap_grip();
 
   if (RemoteXY.green_first != lastAuto) {
     logEvent("app: auto turn-around switch %s", RemoteXY.green_first ? "ON" : "OFF");
     turnaround_set_auto(RemoteXY.green_first);
     if (!RemoteXY.green_first) turnaround_cancel("auto switched off in the app");
   }
-  if (RemoteXY.green_first != turnaround_auto()) RemoteXY.green_first = turnaround_auto();
-  lastAuto = RemoteXY.green_first;
+  RemoteXY.green_first = lastAuto = turnaround_auto();
 
   if (RemoteXY.CALIBRATE_MPU_COMPASS) {   // reset to 0 further down in loop()
     if (turnaround_request("app button")) logEvent("app: turn around");
     else logEvent("app: turn around ignored (only Shadow, only while driving autonomously)");
   }
-#endif
 }
 
 // ============================================================================
@@ -634,8 +610,19 @@ static void pinTest(int pin, Print &out) {
 
 // RemoteXY with the GUI and Bluetooth name of this board's identity (instead of the
 // RemoteXY_Init macro, which only takes compile-time values)
+// The struct (RemoteXY_Config.h) must match both layouts: input bytes, then outputs.
+// Header bytes 1-2 = input bytes, 3-4 = output bytes of a layout.
+static_assert(offsetof(decltype(RemoteXY), speed_linearbar) == 61, "RemoteXY inputs != 61 bytes");
+static_assert(offsetof(decltype(RemoteXY), connect_flag) - offsetof(decltype(RemoteXY), speed_linearbar) == 89,
+              "RemoteXY outputs != 89 bytes");
+
 void robot_remotexy_init() {
   const uint8_t *gui = (robotGui() == GUI_SHADOW) ? RemoteXY_GUI_SHADOW : RemoteXY_GUI_SONIC;
+  unsigned inB = pgm_read_byte(gui + 1) | pgm_read_byte(gui + 2) << 8;
+  unsigned outB = pgm_read_byte(gui + 3) | pgm_read_byte(gui + 4) << 8;
+  if (inB != offsetof(decltype(RemoteXY), speed_linearbar) ||
+      outB != offsetof(decltype(RemoteXY), connect_flag) - offsetof(decltype(RemoteXY), speed_linearbar))
+    logEvent("RemoteXY layout does NOT match the variables (in %u out %u) - app values will be wrong!", inB, outB);
   RemoteXYEngine.addGui(gui, &RemoteXY, REMOTEXY_ACCESS_PASSWORD)
       ->addConnection(new CRemoteXYStream_BLEDevice(robotBleName()));
 }
