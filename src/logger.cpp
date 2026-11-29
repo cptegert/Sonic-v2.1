@@ -215,7 +215,7 @@ static void formatSnapshot(char *buf, size_t len, const BlackBox &b) {
            s.dist[0], s.dist[1], s.dist[2], s.dist[3], s.dist[4], s.dist[5], s.dist[6],
            (unsigned long)b.freeHeap, (unsigned long)b.minFreeHeap, (unsigned long)b.i2cErrors,
            wifiLog_stations(), (unsigned long)min(wifiLog_msSinceViewer() / 1000, (uint32_t)9999),
-           lap_count(), lap_last_s(), speedmap_track_name(), lap_wrong_way(), speedmap_mode(), speedmap_grip() ? (int)lroundf(speedmap_grip_factor() * 100) : -1, (int)speedmap_grip_laps());
+           lap_count(), lap_last_s(), speedmap_track_name(), lap_wrong_way(), speedmap_mode(), speedmap_grip() ? (int)lroundf(speedmap_grip_drop() * 10) : -1, (int)speedmap_grip_seconds());
 }
 
 static void logCoreDumpSummary() {

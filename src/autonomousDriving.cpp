@@ -298,7 +298,7 @@ void autonomous_mode() {
   // Learned speed map (speed_map.h): < 1.0 in track parts that regularly go wrong
   // (e.g. after the hill), so the robot brakes before them. No IMU, so this replaces
   // the old gyro-based slope adjustment. Only ever slows down.
-  float slope_multiplier = speedmap_factor() * speedmap_grip_factor();   // learned map x grip fade
+  float slope_multiplier = speedmap_factor();
 
 
 
@@ -339,7 +339,10 @@ void autonomous_mode() {
   // "speed multiplier"- (1.0 = full, 0.25-0.4 = slow) for precise turning without drifting
   // "predictive_brake"- (1.0 = no brake, 0.4-0.7 = heavy brake) slows before corners
   // "slope_multiplier"- (1.0 = flat, 0.5-1.0 = downhill) reduces speed on slopes
-  final_speed = 1500 + (speed_limit * 5 * speed_multiplier * predictive_brake * slope_multiplier);
+  // grip fade: dirty wheels -> the set speed minus a few points (speed_map.cpp)
+  float grip_limit = speed_limit - speedmap_grip_drop();
+  if (grip_limit < 0) grip_limit = 0;
+  final_speed = 1500 + (grip_limit * 5 * speed_multiplier * predictive_brake * slope_multiplier);
 
   // Constrain to minimum speed to prevent stopping in corners
   float min_speed_pwm = 1500 + (min_speed * 5); // Convert min_speed (0-100) to PWM (1500-2000)

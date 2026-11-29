@@ -492,7 +492,7 @@ void sendTelemetry(bool driving, float cycleTimeMs) {
            manual_mode_switch ? steer_output : t.steerUs,
            manual_mode_switch ? final_speed : t.speedUs,
            t.steerMult, t.brake, kp, ki, kd, speed_limit, RemoteXY.connect_flag, lap_count(), speedmap_part() + 1, speedmap_factor(), lap_wrong_way(),
-           lap_phase_permille(), wwPos, wwFwd, wwBack, (int)wwDet, (int)turnaround_active(), speedmap_grip_factor());
+           lap_phase_permille(), wwPos, wwFwd, wwBack, (int)wwDet, (int)turnaround_active(), speedmap_grip_drop());
   wifiLog_send(line);
 } 
 
