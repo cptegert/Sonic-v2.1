@@ -391,26 +391,9 @@ void loop() {
     logEvent("settings saved");
   }
 
-  // Calibration button event handling
-  // WARNING: Calibration blocks for ~35 seconds and will cause I2C errors if sensors are active
-  // Only calibrate when robot is stationary with main switch OFF
-  if (RemoteXY.CALIBRATE_MPU_COMPASS == 1 && Start_switch == 0) {
-    Serial.println("==============================================");
-    Serial.println("Calibration button pressed!");
-    Serial.println("IMPORTANT: Robot must be stationary!");
-    Serial.println("==============================================");
-
-    // MPU6050 calibration removed - no gyro implementation
-
-    Serial.println("=== Calibration skipped (no gyro) ===");
-
-    // Reset button
-    RemoteXY.CALIBRATE_MPU_COMPASS = 0;
-  } else if (RemoteXY.CALIBRATE_MPU_COMPASS == 1 && Start_switch == 1) {
-    Serial.println("ERROR: Cannot calibrate while robot is active!");
-    Serial.println("Turn OFF main switch before calibrating.");
-    RemoteXY.CALIBRATE_MPU_COMPASS = 0;
-  }
+  // "Calibrate mpu/compass" button: turn-around button now (app_controls_sync, already
+  // handled above) - no gyro to calibrate. Just reset it.
+  if (RemoteXY.CALIBRATE_MPU_COMPASS == 1) RemoteXY.CALIBRATE_MPU_COMPASS = 0;
 
   // Reset "SAVED" indication after 0.7 seconds
   if (RemoteXY.Saved_string == 1 && (millis() - savedIndicationStartTime) >= 700) {
@@ -554,6 +537,45 @@ void app_controls_sync() {
   if (millis() - lastInfoMs >= 250) {
     lastInfoMs = millis();
     turnaround_info(RemoteXY.turn_info, sizeof(RemoteXY.turn_info));
+  }
+#else
+  // Until the app has its own buttons: three controls of the CURRENT app layout that
+  // did nothing (no color sensor code, no gyro) do this instead (2026-11-29), so
+  // Shadow's experiments can be switched off from the phone mid-race:
+  //   Color page  "Color detection" ON/OFF -> speed learning (with grip) on / OFF
+  //   Color page  "Green first?" GREEN/RED -> auto turn-around on (GREEN) / off (RED)
+  //   Param. page "Calibrate mpu/compass"  -> turn around now (while driving)
+  // Two-way: changes from the dashboard / commands show up on the switches. On robots
+  // other than Shadow the switches jump back to OFF (robotExperimental()).
+  static bool first = true;
+  static uint8_t lastLearn, lastAuto;
+  static int onMode = 3;   // mode the learning switch turns back on: last one used, else "Use, don't learn"
+  int mode = speedmap_mode();
+  if (mode != 0) onMode = mode;
+  if (first) {
+    first = false;
+    RemoteXY.color_detection_on = lastLearn = (mode != 0);
+    RemoteXY.green_first = lastAuto = turnaround_auto();
+  }
+  if (RemoteXY.color_detection_on != lastLearn) {
+    logEvent("app: speed learning switch %s", RemoteXY.color_detection_on ? "ON" : "OFF");
+    speedmap_set_mode(RemoteXY.color_detection_on ? onMode : 0);
+  } else if ((mode != 0) != (lastLearn != 0)) {
+    RemoteXY.color_detection_on = (mode != 0);
+  }
+  lastLearn = RemoteXY.color_detection_on;
+
+  if (RemoteXY.green_first != lastAuto) {
+    logEvent("app: auto turn-around switch %s", RemoteXY.green_first ? "ON" : "OFF");
+    turnaround_set_auto(RemoteXY.green_first);
+    if (!RemoteXY.green_first) turnaround_cancel("auto switched off in the app");
+  }
+  if (RemoteXY.green_first != turnaround_auto()) RemoteXY.green_first = turnaround_auto();
+  lastAuto = RemoteXY.green_first;
+
+  if (RemoteXY.CALIBRATE_MPU_COMPASS) {   // reset to 0 further down in loop()
+    if (turnaround_request("app button")) logEvent("app: turn around");
+    else logEvent("app: turn around ignored (only Shadow, only while driving autonomously)");
   }
 #endif
 }

@@ -45,6 +45,7 @@ void turnaround_loop(bool autonomous);
 bool turnaround_step();
 bool turnaround_active();
 bool turnaround_request(const char *why);      // false = not driving autonomously
+void turnaround_cancel(const char *why);       // stop a running turn, normal driving
 bool turnaround_command(const char *cmd, bool driving, Print &out);
 bool turnaround_auto();
 void turnaround_set_auto(bool on);

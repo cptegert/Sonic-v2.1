@@ -138,6 +138,30 @@ robot later: `experimental` in `PROFILES`, `src/robot_config.cpp`.
 - **Grip compensation on/off:** `grip on` / `grip off` (default on, as before). It
   only does anything while speed learning is *Learn: …*.
 
+### Switching it off from the PHONE mid-race (no app change needed)
+
+Three controls in the **current** app layout did nothing (no color sensor code, no
+gyro). With this firmware they do this – **on Shadow**:
+
+| App page | Control in the app | Now means |
+|---|---|---|
+| Color page | **Color detection: ON / OFF** | **Speed learning** (with grip / traction) – OFF = set speed everywhere, nothing learned, right away. ON again = the mode it had before (or *Use, don't learn*) |
+| Color page | **Green first? GREEN / RED** | **Auto turn-around** – GREEN = on, RED = off. Switching to RED also stops a turn that is running |
+| Parameter page | **Calibrate mpu/compass** button | **Turn around now** (while driving autonomously) |
+
+- Works while driving: switch pages with the **Page** button, flip the switch.
+- The switches also follow the dashboard / commands (e.g. `map off` → Color detection
+  goes OFF in the app).
+- Changed mid-drive = saved on the robot when the drive ends (main switch OFF), so no
+  flash write slows the loop during the race. Battery pulled while driving = the
+  change is lost: flip it again.
+- On Sonic (or with the `main` firmware) these controls do nothing / jump back to OFF.
+- **Check at the desk before the race:** flip each one and look at the dashboard robot
+  log: `app: speed learning switch OFF` → `speed map: OFF`, `app: auto turn-around
+  switch ON` → `auto turn-around ON`. If GREEN/RED should be the other way round, tell us.
+- Labels in the app stay the old ones (changing them needs the online editor) –
+  write the meaning on a piece of tape on the phone.
+
 ### RemoteXY app buttons for these (optional)
 In the RemoteXY editor, in **both** projects (Sonic and Shadow), add these elements,
 **same names, same order, same types** (main page is best for the button). Sonic needs

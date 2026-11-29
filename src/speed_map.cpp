@@ -168,7 +168,7 @@ bool speedmap_grip() { return gripOn; }
 void speedmap_set_grip(bool on) {
   if (on == gripOn) return;
   gripOn = on;
-  saveSlot();
+  if (wasDriving) dirty = true; else saveSlot();   // flash write mid-drive can stall the loop: at the end
   logEvent("grip compensation %s", on ? "ON (slows down where it slides wider)" : "OFF");
 }
 
@@ -368,7 +368,7 @@ void speedmap_set_mode(int mode) {
   enabled = mode != 0;
   if (mode == 1 || mode == 2) { dynamicUp = mode == 2; frozen = false; }
   if (mode == 3) frozen = true;
-  saveSlot();
+  if (wasDriving) dirty = true; else saveSlot();   // (from the app mid-race: saved when the drive ends)
   logEvent("speed map: %s", modeName());
 }
 

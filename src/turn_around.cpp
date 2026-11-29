@@ -21,6 +21,7 @@ static uint32_t wwSinceMs = 0;
 static bool seenWall = false;
 static int steps = 0;
 static bool symWarned = false;
+static bool saveLater = false;         // changed while driving: save when it stops
 
 // settings
 static int speedPct = TURN_DEF_SPEED_PCT;
@@ -57,7 +58,7 @@ void turnaround_set_auto(bool on) {
   if (on == autoOn) return;
   if (on && !robotExperimental()) { logEvent("turn-around: Shadow only for now"); return; }
   autoOn = on;
-  saveSettings();
+  if (autonomousNow) saveLater = true; else saveSettings();   // no flash write mid-drive
   logEvent("auto turn-around %s", on ? "ON" : "OFF");
 }
 
@@ -68,6 +69,14 @@ bool turnaround_request(const char *why) {
   pending = true;
   pendingWhy = why;
   return true;
+}
+
+void turnaround_cancel(const char *why) {
+  pending = false;
+  if (phase == T_IDLE) return;
+  phase = T_IDLE;
+  lastEndMs = millis();
+  logEvent("turn-around cancelled (%s)", why);
 }
 
 static void finish(const char *how) {
@@ -83,6 +92,7 @@ void turnaround_loop(bool autonomous) {
   if (autonomous && !autonomousNow) drivingSinceMs = now;
   autonomousNow = autonomous;
   if (!autonomous) {
+    if (saveLater) { saveLater = false; saveSettings(); }
     if (phase != T_IDLE) {
       logEvent("turn-around cancelled (not driving autonomously)");
       phase = T_IDLE;
