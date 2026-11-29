@@ -239,10 +239,11 @@ input[type=number]{width:80px}
       <span id="gripNow" style="font-weight:600"></span>
     </div>
     <div class="row" style="margin-top:4px">
-      <label class="small">speed lower by <input id="gDrop" type="number" min="0" max="50" step="0.5" value="5" style="width:70px"></label>
-      <label class="small">over <input id="gTime" type="number" min="10" max="3600" step="10" value="180" style="width:80px"> s of driving</label>
+      <label class="small">speed lower by up to <input id="gDrop" type="number" min="0" max="50" step="0.5" value="5" style="width:70px"></label>
+      <label class="small">80 % of it after <input id="gTime" type="number" min="5" max="3600" step="5" value="60" style="width:70px"> s of driving</label>
+      <label class="small">curve <select id="gCurve"><option value="fast">fast start</option><option value="linear">linear</option><option value="late">late start</option></select></label>
       <button id="gSet">Set</button>
-      <span class="small muted">Example: 5 over 180 s → speed 60 becomes 57.5 after 90 s and 55 from 180 s on (then stays). Only driving counts, not standing still. Wheels cleaned → full speed again.</span>
+      <span class="small muted">Fast start, 5 / 60 s: speed 60 → 58.3 (15 s) → 57.2 (30 s) → 56 (60 s) → 55.2 (120 s) → 55. Only driving counts, not standing still. CLEAN / Wheels cleaned → full speed again.</span>
     </div>
     <div class="small muted" style="margin-top:6px">Auto is OFF by default and never turns on a track that looks the same backwards (figure-8). Tune the turn with commands: <code>uturn spd 30</code> (forward %), <code>uturn rev 600</code> (ms per reverse step), <code>uturn fwd 1500</code> (ms per forward step at most), <code>uturn front 18</code> (cm: forward step ends).</div>
   </section>
@@ -928,7 +929,11 @@ $('#markAdd').onclick = addNote; $('#markText').addEventListener('keydown', e =>
 $('#cmd').addEventListener('keydown', e => { if (e.key === 'Enter' && $('#cmd').value.trim()) { api('/api/cmd', {cmd: $('#cmd').value}); $('#cmd').value = ''; } });
 $$('[data-cmd]').forEach(b => b.onclick = () => api('/api/cmd', {cmd: b.dataset.cmd}));
 $$('[data-card="turn"] [data-code]').forEach(b => b.onclick = () => api('/api/mark', {code: b.dataset.code}));
-if ($('#gSet')) $('#gSet').onclick = async () => { await api('/api/cmd', {cmd: `grip drop ${+$('#gDrop').value}`}); setTimeout(() => api('/api/cmd', {cmd: `grip time ${+$('#gTime').value}`}), 400); };
+if ($('#gSet')) $('#gSet').onclick = async () => {
+  await api('/api/cmd', {cmd: `grip drop ${+$('#gDrop').value}`});
+  setTimeout(() => api('/api/cmd', {cmd: `grip time ${+$('#gTime').value}`}), 400);
+  setTimeout(() => api('/api/cmd', {cmd: `grip curve ${$('#gCurve').value}`}), 800);
+};
 $$('[data-layer]').forEach(b => b.onclick = () => { layer = b.dataset.layer; store.set('layer', layer); drawMap(); drawRing(); });
 $$('[data-shape]').forEach(b => b.onclick = () => { shapeView = b.dataset.shape; store.set('shape', shapeView); drawMap(); });
 $$('[data-view]').forEach(b => b.onclick = () => {

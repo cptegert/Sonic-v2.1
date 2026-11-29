@@ -50,11 +50,11 @@
 #define GRIP_STEP_DOWN       0.03f
 #define GRIP_BASE_ALPHA      0.05f   // "usual" distance follows slowly
 #define GRIP_CLEAN_RECOVER   0.6f
-// Grip fade: the speed goes down evenly by GRIP_FADE_DROP speed points over
-// GRIP_FADE_TIME_S seconds of driving since "wheels cleaned", then stays there
-// ("grip drop <points>", "grip time <s>" to change, saved)
+// Grip fade: the speed goes down by up to GRIP_FADE_DROP speed points, 80 % of it after
+// GRIP_FADE_T80_S seconds of driving since "wheels cleaned", fast-start curve by default
+// ("grip drop <points>", "grip time <s>", "grip curve fast|linear|late", saved)
 #define GRIP_FADE_DROP       5.0f
-#define GRIP_FADE_TIME_S     180.0f
+#define GRIP_FADE_T80_S      60.0f
 #define TRACK_SLOTS          6
 #define TRACK_NAME_LEN       16
 

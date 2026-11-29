@@ -19,12 +19,18 @@ static bool dynamicUp = false;          // "map dynamic": also faster where it i
 static bool frozen = false;             // "map freeze": use what was learned, learn nothing
 static bool gripOn = false;             // grip compensation (app "Grip" switch / "grip on|off")
 // Grip fade (2026-11-29): the wheels get dirtier while driving -> the speed goes down
-// evenly by gripDrop speed points over gripTime seconds of autonomous driving since
-// "wheels cleaned" (pressed after a round), then stays there. E.g. 5 over 180 s:
-// speed 60 -> 57.5 after 90 s -> 55 from 180 s on. Standing still does not count.
+// by up to gripDrop speed points, counted in seconds of autonomous driving since
+// "wheels cleaned" (standing still does not count). Curve, 80 % of the drop after
+// gripTime seconds:
+//   fast   (default) drop = D (1 - e^(-t/tau)), tau = T/ln5: fresh rubber picks up dirt
+//          fastest, then it levels off. 5 / 60 s: 60 -> 57.2 (30 s) -> 56 (60 s) -> 55.2 (120 s)
+//   linear drop = D min(1, 0.8 t/T)
+//   late   drop = D (1 - e^(-ln5 (t/T)^2)): little at first (clean track), then faster
 static float gripSec = 0;               // driving seconds since the wheels were cleaned (saved)
-static float gripDrop = GRIP_FADE_DROP; // speed points lost in total
-static float gripTime = GRIP_FADE_TIME_S; // ... over this many seconds of driving
+static float gripDrop = GRIP_FADE_DROP; // speed points lost in the end
+static float gripTime = GRIP_FADE_T80_S; // 80 % of it after this many seconds of driving
+static uint8_t gripCurve = 0;           // 0 fast, 1 linear, 2 late
+static const char *GRIP_CURVES[] = {"fast", "linear", "late"};
 static uint32_t gripLastMs = 0;
 static int gripShown = 0;               // last logged drop (half points)
 static bool gripDirty = false;
@@ -73,7 +79,8 @@ static void saveSlot() {
   p.putBool("grip", gripOn);
   p.putFloat("gt", gripSec);
   p.putFloat("gd", gripDrop);
-  p.putFloat("gw", gripTime);
+  p.putFloat("g80", gripTime);
+  p.putUChar("gc", gripCurve);
   gripDirty = false;
   p.putBool("up", dynamicUp);
   p.putBool("frz", frozen);
@@ -118,10 +125,12 @@ void speedmap_begin() {
   gripOn = p.getBool("grip", false);
   gripSec = p.getFloat("gt", 0);
   gripDrop = p.getFloat("gd", GRIP_FADE_DROP);
-  gripTime = p.getFloat("gw", GRIP_FADE_TIME_S);
+  gripTime = p.getFloat("g80", GRIP_FADE_T80_S);
+  gripCurve = p.getUChar("gc", 0);
+  if (gripCurve > 2) gripCurve = 0;
   if (!(gripSec >= 0 && gripSec < 1e6f)) gripSec = 0;
   if (!(gripDrop >= 0 && gripDrop <= 50)) gripDrop = GRIP_FADE_DROP;
-  if (!(gripTime >= 10 && gripTime <= 3600)) gripTime = GRIP_FADE_TIME_S;
+  if (!(gripTime >= 5 && gripTime <= 3600)) gripTime = GRIP_FADE_T80_S;
   // not Shadow: learning OFF (and saved as OFF the next time anything is saved)
   if (!robotExperimental()) { enabled = false; gripOn = false; }
   // firmware before named tracks: one map in "f"/"lap" -> becomes track "default"
@@ -185,11 +194,13 @@ static void describe(char *buf, size_t len) {
 float speedmap_saved_lap_s() { return mapLapS; }
 void speedmap_sig_changed() { dirty = true; }
 bool speedmap_grip() { return gripOn; }
-float speedmap_grip_drop() {
-  if (!gripOn) return 0;
-  float f = gripSec / gripTime;
-  return gripDrop * (f > 1 ? 1 : f);
+static float gripShare(float t) {     // 0..1 of the drop after t s of driving
+  float x = t / gripTime;
+  if (gripCurve == 1) return x * 0.8f > 1 ? 1 : x * 0.8f;
+  if (gripCurve == 2) return 1 - expf(-1.6094f * x * x);   // ln 5 = 1.6094
+  return 1 - expf(-1.6094f * x);
 }
+float speedmap_grip_drop() { return gripOn ? gripDrop * gripShare(gripSec) : 0; }
 float speedmap_grip_seconds() { return gripSec; }
 void speedmap_set_grip(bool on) {
   if (on && !robotExperimental()) { logEvent("grip compensation: Shadow only for now"); return; }
@@ -197,7 +208,7 @@ void speedmap_set_grip(bool on) {
   gripOn = on;
   gripShown = (int)(speedmap_grip_drop() * 2);
   if (wasDriving) dirty = true; else saveSlot();   // flash write mid-drive can stall the loop: at the end
-  if (on) logEvent("grip compensation ON: speed -%.1f over %.0f s of driving (now -%.1f)", gripDrop, gripTime, speedmap_grip_drop());
+  if (on) logEvent("grip compensation ON: up to -%.1f, %s, 80%% after %.0f s (now -%.1f)", gripDrop, GRIP_CURVES[gripCurve], gripTime, speedmap_grip_drop());
   else logEvent("grip compensation OFF");
 }
 
@@ -426,10 +437,18 @@ bool speedmap_command(const char *cmd, bool driving, Print &out) {
     if (strcmp(arg, "on") == 0) speedmap_set_grip(true);
     else if (strcmp(arg, "off") == 0) speedmap_set_grip(false);
     else if (sscanf(arg, "drop %f", &v) == 1 && v >= 0 && v <= 50) { gripDrop = v; if (driving) gripDirty = true; else saveSlot(); }
-    else if (sscanf(arg, "time %f", &v) == 1 && v >= 10 && v <= 3600) { gripTime = v; if (driving) gripDirty = true; else saveSlot(); }
-    else if (arg[0]) { out.println("grip | grip on | grip off | grip drop <speed points> | grip time <seconds>"); return true; }
-    out.printf("GRIP %s: %.0f s driven since wheels cleaned -> speed -%.1f (drops %.1f over %.0f s of driving, then stays)\n",
-               gripOn ? "on" : "off", gripSec, gripOn ? speedmap_grip_drop() : 0.0f, gripDrop, gripTime);
+    else if (sscanf(arg, "time %f", &v) == 1 && v >= 5 && v <= 3600) { gripTime = v; if (driving) gripDirty = true; else saveSlot(); }
+    else if (strncmp(arg, "curve ", 6) == 0) {
+      int c = -1;
+      for (int k = 0; k < 3; k++) if (strcmp(arg + 6, GRIP_CURVES[k]) == 0) c = k;
+      if (c < 0) { out.println("grip curve fast | linear | late"); return true; }
+      gripCurve = c;
+      if (driving) gripDirty = true; else saveSlot();
+    }
+    else if (arg[0]) { out.println("grip | grip on | grip off | grip drop <points> | grip time <s to 80%> | grip curve fast|linear|late"); return true; }
+    out.printf("GRIP %s: %.0f s driven since wheels cleaned -> speed -%.1f (up to -%.1f, %s, 80%% after %.0f s)\n",
+               gripOn ? "on" : "off", gripSec, gripDrop * gripShare(gripSec) * (gripOn ? 1 : 0), gripDrop,
+               GRIP_CURVES[gripCurve], gripTime);
     return true;
   }
   if (strncmp(cmd, "track", 5) == 0 && (cmd[5] == 0 || cmd[5] == ' ')) {
