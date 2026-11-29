@@ -79,6 +79,7 @@ struct {
   float CURVE_SPEED_REDUCTION;
   float MIN_SPEED;
   uint8_t FIVE_SEC_WAIT; // =1 if state is ON, else =0, from 0 to 1
+  uint8_t wheels_cleaned_button; // added by hand 2026-11-29: "CLEAN" button on the main page (both layouts)
   uint8_t green_first; // =1 if switch ON and =0 if OFF, from 0 to 1
   uint8_t color_detection_on; // =1 if switch ON and =0 if OFF, from 0 to 1
   float red_min;

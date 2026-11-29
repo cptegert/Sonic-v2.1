@@ -552,6 +552,18 @@ void app_controls_sync() {
   }
   RemoteXY.green_first = lastAuto = turnaround_auto();
 
+  // "CLEAN" button on the main page (after a round): grip fade back to the full speed.
+  // Only with the main switch OFF - a touch during the round does nothing.
+  static uint8_t lastClean = 0;
+  if (RemoteXY.wheels_cleaned_button && !lastClean) {
+    if (RemoteXY.Start_switch) logEvent("app: CLEAN ignored - main switch is ON (press it after the round)");
+    else {
+      logEvent("MARK cleaned (app button)");
+      speedmap_wheels_cleaned();
+    }
+  }
+  lastClean = RemoteXY.wheels_cleaned_button;
+
   if (RemoteXY.CALIBRATE_MPU_COMPASS) {   // reset to 0 further down in loop()
     if (turnaround_request("app button")) logEvent("app: turn around");
     else logEvent("app: turn around ignored (only Shadow, only while driving autonomously)");
@@ -612,7 +624,7 @@ static void pinTest(int pin, Print &out) {
 // RemoteXY_Init macro, which only takes compile-time values)
 // The struct (RemoteXY_Config.h) must match both layouts: input bytes, then outputs.
 // Header bytes 1-2 = input bytes, 3-4 = output bytes of a layout.
-static_assert(offsetof(decltype(RemoteXY), speed_linearbar) == 61, "RemoteXY inputs != 61 bytes");
+static_assert(offsetof(decltype(RemoteXY), speed_linearbar) == 62, "RemoteXY inputs != 62 bytes");
 static_assert(offsetof(decltype(RemoteXY), connect_flag) - offsetof(decltype(RemoteXY), speed_linearbar) == 89,
               "RemoteXY outputs != 89 bytes");
 
