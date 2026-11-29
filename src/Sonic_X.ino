@@ -455,7 +455,7 @@ void loop() {
 static const char *TELEMETRY_HEADER =
   "t_ms,loop,cyc_ms,manual,rev,trapped,FFL,FL,L,M,R,FR,FFR,left,mid,right,"
   "bias,error,p,i,d,pid,steer_us,speed_us,steer_mult,brake,kp,ki,kd,speed_limit,ble,lap,part,smf,ww,"
-  "ph,wpos,wfwd,wback,wwd,turn";
+  "ph,wpos,wfwd,wback,wwd,turn,gf";
 
 void sendTelemetry(bool driving, float cycleTimeMs) {
   static bool wasDriving = false;
@@ -482,7 +482,7 @@ void sendTelemetry(bool driving, float cycleTimeMs) {
   snprintf(line, sizeof(line),
            "T,%lu,%lu,%.1f,%u,%u,%u,%d,%d,%d,%d,%d,%d,%d,%.0f,%.0f,%.0f,"
            "%.1f,%.1f,%.1f,%.2f,%.1f,%.1f,%.0f,%.0f,%.2f,%.2f,%.2f,%.3f,%.2f,%.0f,%u,%d,%d,%.2f,%d,"
-           "%d,%d,%d,%d,%d,%d",
+           "%d,%d,%d,%d,%d,%d,%.2f",
            (unsigned long)now, (unsigned long)loopNo++, cycleTimeMs, manual_mode_switch,
            t.reversing, t.trapped,
            distancesAll[0], distancesAll[1], distancesAll[2], distancesAll[3],
@@ -492,7 +492,7 @@ void sendTelemetry(bool driving, float cycleTimeMs) {
            manual_mode_switch ? steer_output : t.steerUs,
            manual_mode_switch ? final_speed : t.speedUs,
            t.steerMult, t.brake, kp, ki, kd, speed_limit, RemoteXY.connect_flag, lap_count(), speedmap_part() + 1, speedmap_factor(), lap_wrong_way(),
-           lap_phase_permille(), wwPos, wwFwd, wwBack, (int)wwDet, (int)turnaround_active());
+           lap_phase_permille(), wwPos, wwFwd, wwBack, (int)wwDet, (int)turnaround_active(), speedmap_grip_factor());
   wifiLog_send(line);
 } 
 

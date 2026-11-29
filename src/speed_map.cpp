@@ -17,7 +17,16 @@ static bool trouble[SPEEDMAP_PARTS];   // in the current lap
 static bool enabled = true;
 static bool dynamicUp = false;          // "map dynamic": also faster where it is safe
 static bool frozen = false;             // "map freeze": use what was learned, learn nothing
-static bool gripOn = true;              // "grip off": no slowing down for sliding wider
+static bool gripOn = false;             // grip compensation (app "Grip" switch / "grip on|off")
+// Grip fade (2026-11-29): the wheels get dirtier every lap -> the whole speed goes down
+// a little every lap since "wheels cleaned" (pressed after a round), down to a floor.
+// Lap marks missed (crashes): driving time counts instead, one lap per typical lap time.
+static float gripLaps = 0;              // laps since the wheels were cleaned (saved)
+static float gripStep = GRIP_FADE_STEP; // speed lost per lap (0.005 = 0.5 %)
+static float gripMin = GRIP_FADE_MIN;   // never slower than this
+static uint32_t gripAccMs = 0, gripLastMs = 0;
+static int gripShownPct = 100;
+static bool gripDirty = false;
 static float ceilF[SPEEDMAP_PARTS];     // dynamic: factor where trouble happened (minus a bit)
 static bool dirty = false;             // learned something since the last save
 static bool wasDriving = false;
@@ -61,6 +70,10 @@ static void saveSlot() {
   p.putUChar("cur", slot);
   p.putBool("on", enabled);
   p.putBool("grip", gripOn);
+  p.putFloat("gl", gripLaps);
+  p.putFloat("gs", gripStep);
+  p.putFloat("gm", gripMin);
+  gripDirty = false;
   p.putBool("up", dynamicUp);
   p.putBool("frz", frozen);
   p.end();
@@ -101,9 +114,15 @@ void speedmap_begin() {
   enabled = p.getBool("on", true);
   dynamicUp = p.getBool("up", false);
   frozen = p.getBool("frz", false);
-  gripOn = p.getBool("grip", true);
+  gripOn = p.getBool("grip", false);
+  gripLaps = p.getFloat("gl", 0);
+  gripStep = p.getFloat("gs", GRIP_FADE_STEP);
+  gripMin = p.getFloat("gm", GRIP_FADE_MIN);
+  if (!(gripLaps >= 0 && gripLaps < 10000)) gripLaps = 0;
+  if (!(gripStep >= 0 && gripStep <= 0.05f)) gripStep = GRIP_FADE_STEP;
+  if (!(gripMin >= 0.5f && gripMin <= 1.0f)) gripMin = GRIP_FADE_MIN;
   // not Shadow: learning OFF (and saved as OFF the next time anything is saved)
-  if (!robotExperimental()) enabled = false;
+  if (!robotExperimental()) { enabled = false; gripOn = false; }
   // firmware before named tracks: one map in "f"/"lap" -> becomes track "default"
   if (!p.isKey("n0") && p.isKey("f")) {
     float f[SPEEDMAP_PARTS];
@@ -165,16 +184,35 @@ static void describe(char *buf, size_t len) {
 float speedmap_saved_lap_s() { return mapLapS; }
 void speedmap_sig_changed() { dirty = true; }
 bool speedmap_grip() { return gripOn; }
+float speedmap_grip_factor() {
+  if (!gripOn) return 1.0f;
+  float f = 1.0f - gripStep * gripLaps;
+  return f < gripMin ? gripMin : f;
+}
+float speedmap_grip_laps() { return gripLaps; }
+static void gripLapCounted(const char *why) {
+  gripLaps += 1;
+  gripDirty = true;
+  int pct = (int)lroundf(speedmap_grip_factor() * 100);
+  if (gripOn && pct != gripShownPct) {
+    gripShownPct = pct;
+    logEvent("grip: %.0f laps since wheels cleaned%s -> speed %d %%", gripLaps, why, pct);
+  }
+}
 void speedmap_set_grip(bool on) {
+  if (on && !robotExperimental()) { logEvent("grip compensation: Shadow only for now"); return; }
   if (on == gripOn) return;
   gripOn = on;
+  gripShownPct = (int)lroundf(speedmap_grip_factor() * 100);
   if (wasDriving) dirty = true; else saveSlot();   // flash write mid-drive can stall the loop: at the end
-  logEvent("grip compensation %s", on ? "ON (slows down where it slides wider)" : "OFF");
+  logEvent("grip compensation %s", on ? "ON (a bit slower every lap since wheels cleaned)" : "OFF");
 }
 
 // called by lap_detect.cpp when a lap is completed. troubleOnly = an irregular (long)
 // lap: only "trouble here -> slower" is learned from it.
 void speedmap_lap_done(bool consistent, bool troubleOnly) {
+  gripAccMs = 0;                     // grip fade: a real lap mark
+  gripLapCounted("");
   if (!enabled || frozen) {          // off / frozen: what was learned stays exactly as it is
     for (int i = 0; i < SPEEDMAP_PARTS; i++) trouble[i] = false;
     resetPartMin();
@@ -259,7 +297,12 @@ int speedmap_lap_margin() {
 // "mark cleaned": wheels cleaned -> grip is back: slow parts recover most of the way
 // at once (they learn again if a part is still a problem), usual distances relearned
 void speedmap_wheels_cleaned() {
-  if (!enabled || frozen) { logEvent("wheels cleaned (speed map %s: left unchanged)", modeName()); return; }
+  gripLaps = 0;                      // grip fade starts again at full speed
+  gripAccMs = 0;
+  gripShownPct = 100;
+  if (wasDriving) gripDirty = true; else saveSlot();
+  logEvent("wheels cleaned: grip fade back to 100 %%");
+  if (!enabled || frozen) return;    // speed map off / frozen: left unchanged
   for (int i = 0; i < SPEEDMAP_PARTS; i++) {
     if (factor[i] < 1.0f) factor[i] += GRIP_CLEAN_RECOVER * (1.0f - factor[i]);
     partBase[i] = 0;
@@ -271,8 +314,18 @@ void speedmap_wheels_cleaned() {
 }
 
 void speedmap_update(bool driving, int minSideCm, bool reversing, bool trapped, bool notMoving) {
+  uint32_t nowMs = millis();
+  if (driving && wasDriving) {       // grip fade: no lap mark for long -> count driving time as laps
+    gripAccMs += nowMs - gripLastMs;
+    float t = mapLapS > 2 ? mapLapS : 8.0f;
+    if (gripAccMs > 1.5f * t * 1000) {
+      gripAccMs -= (uint32_t)(t * 1000);
+      gripLapCounted(" (counted by time, no lap mark)");
+    }
+  }
+  gripLastMs = nowMs;
   if (!driving) {
-    if (wasDriving && dirty) saveSlot();  // keep what was learned (battery swap, power-off)
+    if (wasDriving && (dirty || gripDirty)) saveSlot();  // keep what was learned (battery swap, power-off)
     wasDriving = false;
     trackChecked = false;
     currentPart = -1;
@@ -375,11 +428,15 @@ void speedmap_set_mode(int mode) {
 bool speedmap_command(const char *cmd, bool driving, Print &out) {
   if (strncmp(cmd, "grip", 4) == 0 && (cmd[4] == 0 || cmd[4] == ' ')) {
     const char *arg = cmd[4] ? cmd + 5 : "";
+    float v;
     if (strcmp(arg, "on") == 0) speedmap_set_grip(true);
     else if (strcmp(arg, "off") == 0) speedmap_set_grip(false);
-    else if (arg[0]) { out.println("grip | grip on | grip off"); return true; }
-    out.printf("GRIP %s (works only while speed learning is on: map on / map dynamic; now %s)\n",
-               gripOn ? "on" : "off", modeName());
+    else if (sscanf(arg, "step %f", &v) == 1 && v >= 0 && v <= 5) { gripStep = v / 100; if (driving) gripDirty = true; else saveSlot(); }
+    else if (sscanf(arg, "min %f", &v) == 1 && v >= 50 && v <= 100) { gripMin = v / 100; if (driving) gripDirty = true; else saveSlot(); }
+    else if (arg[0]) { out.println("grip | grip on | grip off | grip step <% per lap> | grip min <%>"); return true; }
+    out.printf("GRIP %s: %.0f laps since wheels cleaned -> speed %d %% (%.1f %% per lap, never below %d %%)\n",
+               gripOn ? "on" : "off", gripLaps, (int)lroundf(speedmap_grip_factor() * 100), gripStep * 100,
+               (int)lroundf(gripMin * 100));
     return true;
   }
   if (strncmp(cmd, "track", 5) == 0 && (cmd[5] == 0 || cmd[5] == ' ')) {

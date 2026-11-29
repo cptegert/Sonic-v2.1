@@ -298,7 +298,7 @@ void autonomous_mode() {
   // Learned speed map (speed_map.h): < 1.0 in track parts that regularly go wrong
   // (e.g. after the hill), so the robot brakes before them. No IMU, so this replaces
   // the old gyro-based slope adjustment. Only ever slows down.
-  float slope_multiplier = speedmap_factor();
+  float slope_multiplier = speedmap_factor() * speedmap_grip_factor();   // learned map x grip fade
 
 
 

@@ -50,6 +50,10 @@
 #define GRIP_STEP_DOWN       0.03f
 #define GRIP_BASE_ALPHA      0.05f   // "usual" distance follows slowly
 #define GRIP_CLEAN_RECOVER   0.6f
+// Grip fade: every lap since "wheels cleaned" the whole speed goes down GRIP_FADE_STEP,
+// never below GRIP_FADE_MIN ("grip step <%>", "grip min <%>" to change, saved)
+#define GRIP_FADE_STEP       0.005f
+#define GRIP_FADE_MIN        0.85f
 #define TRACK_SLOTS          6
 #define TRACK_NAME_LEN       16
 
@@ -63,7 +67,9 @@ const char *speedmap_track_name();
 int speedmap_mode();                   // 0 off, 1 slow down only, 2 dynamic, 3 frozen
 const char *speedmap_mode_name();
 void speedmap_set_mode(int mode);      // as speedmap_mode(); same as the map commands
-bool speedmap_grip();                  // grip compensation on (default) / off ("grip on|off")
+bool speedmap_grip();                  // grip compensation on / off (default) ("grip on|off")
+float speedmap_grip_factor();          // grip fade: whole-speed multiplier now (1.0 = off / clean)
+float speedmap_grip_laps();            // laps since wheels cleaned
 void speedmap_set_grip(bool on);
 
 #endif
