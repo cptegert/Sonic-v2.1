@@ -16,7 +16,7 @@
 // last byte of element 131, 2 bits per page (1 show, 2 hide), page 1 in the low bits.
 // 2026-11-29 (2): added by hand at the END of the main page (page 1): label "Wheels
 // cleaned" + button "CLEAN" (var wheels_cleaned_button, right after FIVE_SEC_WAIT in
-// the struct). Grip fade reset; only with the main switch OFF; Shadow only.
+// the struct). Grip fade reset (any time); Shadow only.
 #pragma once
 
 uint8_t const PROGMEM RemoteXY_GUI_SHADOW[] =   // 1736 bytes V19 , PRO license required

@@ -7,7 +7,7 @@
 // LAST elements of the Color page, same variable names.
 // 2026-11-29 (2): added by hand at the END of the main page (page 1): label "Wheels
 // cleaned" + button "CLEAN" (var wheels_cleaned_button, right after FIVE_SEC_WAIT in
-// the struct). Grip fade reset; only with the main switch OFF; Shadow only.
+// the struct). Grip fade reset (any time); Shadow only.
 #pragma once
 
 uint8_t const PROGMEM RemoteXY_GUI_SONIC[] =   // 1745 bytes V19 , PRO license required

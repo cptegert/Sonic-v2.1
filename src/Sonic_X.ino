@@ -552,15 +552,13 @@ void app_controls_sync() {
   }
   RemoteXY.green_first = lastAuto = turnaround_auto();
 
-  // "CLEAN" button on the main page (after a round): grip fade back to the full speed.
-  // Only with the main switch OFF - a touch during the round does nothing.
+  // "CLEAN" button on the main page (wheels cleaned: after a round, or when the robot
+  // was taken off the track to reposition it): grip fade back to the full speed. Works
+  // any time, also while driving (saved when the drive ends).
   static uint8_t lastClean = 0;
   if (RemoteXY.wheels_cleaned_button && !lastClean) {
-    if (RemoteXY.Start_switch) logEvent("app: CLEAN ignored - main switch is ON (press it after the round)");
-    else {
-      logEvent("MARK cleaned (app button)");
-      speedmap_wheels_cleaned();
-    }
+    logEvent("MARK cleaned (app button)");
+    speedmap_wheels_cleaned();
   }
   lastClean = RemoteXY.wheels_cleaned_button;
 
