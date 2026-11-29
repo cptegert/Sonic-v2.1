@@ -552,6 +552,42 @@ void app_controls_sync() {
   }
   RemoteXY.green_first = lastAuto = turnaround_auto();
 
+  // Grip fade settings on the Color page: show the robot's values, apply what is typed
+  // (only after the value stayed the same for 1 s, so half-typed numbers don't count)
+  {
+    static float lastDrop = -1;
+    static int16_t lastT = -1, lastCurve = -1;
+    static uint32_t changedMs = 0;
+    float d, t;
+    int c;
+    speedmap_grip_settings(&d, &t, &c);
+    if (lastDrop < 0) {           // first time: the app shows what the robot has
+      RemoteXY.grip_drop_edit = lastDrop = d;
+      RemoteXY.grip_time_edit = lastT = (int16_t)lroundf(t);
+      RemoteXY.grip_curve_edit = lastCurve = c;
+    }
+    if (RemoteXY.grip_time_edit <= 0) {   // empty field (app just connected?): show the robot's values
+      RemoteXY.grip_drop_edit = lastDrop = d;
+      RemoteXY.grip_time_edit = lastT = (int16_t)lroundf(t);
+      RemoteXY.grip_curve_edit = lastCurve = c;
+    }
+    bool typed = RemoteXY.grip_drop_edit != lastDrop || RemoteXY.grip_time_edit != lastT ||
+                 RemoteXY.grip_curve_edit != lastCurve;
+    if (typed) {
+      if (changedMs == 0) changedMs = millis();
+      if (millis() - changedMs > 1000) {
+        logEvent("app: grip settings typed");
+        speedmap_set_grip_settings(RemoteXY.grip_drop_edit, RemoteXY.grip_time_edit, RemoteXY.grip_curve_edit);
+        speedmap_grip_settings(&d, &t, &c);   // clamped values back into the app
+        RemoteXY.grip_drop_edit = lastDrop = d;
+        RemoteXY.grip_time_edit = lastT = (int16_t)lroundf(t);
+        RemoteXY.grip_curve_edit = lastCurve = c;
+        changedMs = 0;
+      }
+    } else changedMs = 0;
+    RemoteXY.grip_now_show = -speedmap_grip_drop();
+  }
+
   // "CLEAN" button on the main page (wheels cleaned: after a round, or when the robot
   // was taken off the track to reposition it): grip fade back to the full speed. Works
   // any time, also while driving (saved when the drive ends).
@@ -622,9 +658,9 @@ static void pinTest(int pin, Print &out) {
 // RemoteXY_Init macro, which only takes compile-time values)
 // The struct (RemoteXY_Config.h) must match both layouts: input bytes, then outputs.
 // Header bytes 1-2 = input bytes, 3-4 = output bytes of a layout.
-static_assert(offsetof(decltype(RemoteXY), speed_linearbar) == 62, "RemoteXY inputs != 62 bytes");
-static_assert(offsetof(decltype(RemoteXY), connect_flag) - offsetof(decltype(RemoteXY), speed_linearbar) == 89,
-              "RemoteXY outputs != 89 bytes");
+static_assert(offsetof(decltype(RemoteXY), speed_linearbar) == 70, "RemoteXY inputs != 70 bytes");
+static_assert(offsetof(decltype(RemoteXY), connect_flag) - offsetof(decltype(RemoteXY), speed_linearbar) == 93,
+              "RemoteXY outputs != 93 bytes");
 
 void robot_remotexy_init() {
   const uint8_t *gui = (robotGui() == GUI_SHADOW) ? RemoteXY_GUI_SHADOW : RemoteXY_GUI_SONIC;

@@ -89,6 +89,10 @@ struct {
   // RemoteXY_GUI_Shadow.h): Shadow's experiments, nothing on the other robots
   uint8_t grip_switch;     // "Grip:"     =1 ON, =0 OFF
   uint8_t use_map_switch;  // "Use map:"  =1 ON, =0 OFF (use what the robot learned)
+  // added by hand 2026-11-29 (3), end of the Color page: grip fade settings
+  float grip_drop_edit;    // "Grip drop": speed points in the end
+  int16_t grip_time_edit;  // "80% after s"
+  int16_t grip_curve_edit; // "Curve": 0 fast, 1 linear, 2 late
   int16_t STUCK_DELAY_MS; // -32768 .. +32767
   int16_t REVERSE_DURATION_MS; // -32768 .. +32767
   float CLOSE_DISTANCE_CM;
@@ -121,6 +125,7 @@ struct {
   float signal_rate_graph;
   float DELTA_X;
   float DELTA_Y;
+  float grip_now_show;     // added by hand 2026-11-29 (3): "Grip now" (speed points, negative)
   uint8_t Saved_string; // from 0 to 1
   float CYCLE_TIME_SHOW;
 

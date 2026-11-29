@@ -201,6 +201,17 @@ static float gripShare(float t) {     // 0..1 of the drop after t s of driving
   return 1 - expf(-1.6094f * x);
 }
 float speedmap_grip_drop() { return gripOn ? gripDrop * gripShare(gripSec) : 0; }
+void speedmap_grip_settings(float *drop, float *t80, int *curve) { *drop = gripDrop; *t80 = gripTime; *curve = gripCurve; }
+// from the app: out-of-range values are clamped; saved now, or when the drive ends
+void speedmap_set_grip_settings(float drop, float t80, int curve) {
+  drop = constrain(drop, 0.0f, 50.0f);
+  t80 = constrain(t80, 5.0f, 3600.0f);
+  curve = constrain(curve, 0, 2);
+  if (drop == gripDrop && t80 == gripTime && curve == gripCurve) return;
+  gripDrop = drop; gripTime = t80; gripCurve = curve;
+  if (wasDriving) gripDirty = true; else saveSlot();
+  logEvent("grip settings: up to -%.1f, %s, 80%% after %.0f s", gripDrop, GRIP_CURVES[gripCurve], gripTime);
+}
 float speedmap_grip_seconds() { return gripSec; }
 void speedmap_set_grip(bool on) {
   if (on && !robotExperimental()) { logEvent("grip compensation: Shadow only for now"); return; }

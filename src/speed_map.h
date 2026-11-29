@@ -71,7 +71,9 @@ void speedmap_set_mode(int mode);      // as speedmap_mode(); same as the map co
 bool speedmap_grip();                  // grip compensation on / off (default) ("grip on|off")
 float speedmap_grip_drop();            // grip fade: speed points taken off now (0 = off / clean)
 float speedmap_grip_seconds();         // driving seconds since wheels cleaned
-void speedmap_wheels_cleaned();        // "mark cleaned" / app CLEAN button: grip fade back to full speed
+void speedmap_wheels_cleaned();
+void speedmap_grip_settings(float *drop, float *t80, int *curve);
+void speedmap_set_grip_settings(float drop, float t80, int curve);   // app fields (clamped)        // "mark cleaned" / app CLEAN button: grip fade back to full speed
 void speedmap_set_grip(bool on);
 
 #endif
