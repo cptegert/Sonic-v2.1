@@ -145,9 +145,9 @@ gyro). With this firmware they do this – **on Shadow**:
 
 | App page | Control in the app | Now means |
 |---|---|---|
-| Color page | **Color detection: ON / OFF** | **Speed learning** (with grip / traction) – OFF = set speed everywhere, nothing learned, right away. ON again = the mode it had before (or *Use, don't learn*) |
-| Color page | **Green first? GREEN / RED** | **Auto turn-around** – GREEN = on, RED = off. Switching to RED also stops a turn that is running |
-| Parameter page | **Calibrate mpu/compass** button | **Turn around now** (while driving autonomously) |
+| Color page | **Speed learning: ON / OFF** (was "Color detection") | **Speed learning** (with grip / traction) – OFF = set speed everywhere, nothing learned, right away. ON again = the mode it had before (or *Use, don't learn*) |
+| Color page | **Auto U-turn? ON / OFF** (was "Green first? GREEN / RED") | **Auto turn-around** – ON = on, OFF = off. OFF also stops a turn that is running |
+| Parameter page | button next to **Turn around now** (was "Calibrate mpu/compass") | **Turn around now** (while driving autonomously) |
 
 - Works while driving: switch pages with the **Page** button, flip the switch.
 - The switches also follow the dashboard / commands (e.g. `map off` → Color detection
@@ -158,9 +158,14 @@ gyro). With this firmware they do this – **on Shadow**:
 - On Sonic (or with the `main` firmware) these controls do nothing / jump back to OFF.
 - **Check at the desk before the race:** flip each one and look at the dashboard robot
   log: `app: speed learning switch OFF` → `speed map: OFF`, `app: auto turn-around
-  switch ON` → `auto turn-around ON`. If GREEN/RED should be the other way round, tell us.
-- Labels in the app stay the old ones (changing them needs the online editor) –
-  write the meaning on a piece of tape on the phone.
+  switch ON` → `auto turn-around ON`.
+- **New names in Shadow's app** (`turnaround` firmware): the labels were changed
+  directly in the layout bytes, not in the editor (same elements, same variables).
+  The app downloads the layout when it connects, so the new names appear by
+  themselves. **Check at the desk:** Shadow connects in the app, main switch and
+  sliders work, the three renamed controls show the new names. If the app does not
+  connect or looks wrong → `git checkout main` → Upload (old layout) and tell us.
+- Sonic's app keeps the old names (these features are Shadow only).
 
 ### RemoteXY app buttons for these (optional)
 In the RemoteXY editor, in **both** projects (Sonic and Shadow), add these elements,

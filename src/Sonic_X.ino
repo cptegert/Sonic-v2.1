@@ -545,6 +545,8 @@ void app_controls_sync() {
   //   Color page  "Color detection" ON/OFF -> speed learning (with grip) on / OFF
   //   Color page  "Green first?" GREEN/RED -> auto turn-around on (GREEN) / off (RED)
   //   Param. page "Calibrate mpu/compass"  -> turn around now (while driving)
+  // (Shadow's layout shows them as "Speed learning:", "Auto U-turn?" ON/OFF and
+  //  "Turn around now", see RemoteXY_GUI_Shadow.h; Sonic's still has the old names)
   // Two-way: changes from the dashboard / commands show up on the switches. On robots
   // other than Shadow the switches jump back to OFF (robotExperimental()).
   static bool first = true;
